@@ -2,6 +2,9 @@ package com.oddhay.hscpdf
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -11,6 +14,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -31,10 +35,9 @@ import java.io.FileInputStream
 
 /**
  * 100% Offline In-App PDF Reader powered by bundled PDF.js + selectable text layer.
- * - Continuous vertical scrolling with natural inertia (Google Drive feel)
+ * - Continuous vertical scrolling + Google Drive-style right-edge fast-scroll pill handle
  * - Smooth pinch-to-zoom (1x-5x)
- * - REAL native Android long-press & finger-drag text selection + Copy/Share right inside the app!
- * - Floating Bengali page indicator (e.g. ১ / ১৫)
+ * - Reliable native Android finger-drag text selection + direct ClipboardManager Copy bridge
  * - 1-tap Google Drive button in top bar as optional external handoff
  */
 class PdfViewerActivity : ComponentActivity() {
@@ -47,6 +50,24 @@ class PdfViewerActivity : ComponentActivity() {
     private var pdfFile: File? = null
     private var pdfTitle: String = "পিডিএফ রিডার"
     private lateinit var webView: WebView
+
+    private inner class ReaderBridge {
+        @JavascriptInterface
+        fun copyToClipboard(text: String): Boolean {
+            val cleaned = text.trim()
+            if (cleaned.isEmpty()) return false
+            runOnUiThread {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("PDF Text", cleaned))
+                    Toast.makeText(this@PdfViewerActivity, "লেখা কপি করা হয়েছে", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this@PdfViewerActivity, "কপি করা যায়নি", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return true
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -130,8 +151,9 @@ class PdfViewerActivity : ComponentActivity() {
             )
             setBackgroundColor(Color.parseColor("#E9EEF0"))
             overScrollMode = View.OVER_SCROLL_ALWAYS
-            isVerticalScrollBarEnabled = true
-            isScrollbarFadingEnabled = false
+            isVerticalScrollBarEnabled = false
+            isLongClickable = true
+            setOnLongClickListener { false }
         }
 
         webView.settings.apply {
@@ -146,6 +168,8 @@ class PdfViewerActivity : ComponentActivity() {
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_NO_CACHE
         }
+
+        webView.addJavascriptInterface(ReaderBridge(), "PdfReaderNative")
 
         val localFile = file
         val assetLoader = WebViewAssetLoader.Builder()
