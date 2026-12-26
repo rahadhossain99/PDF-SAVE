@@ -1,0 +1,106 @@
+/* ==========================================================================
+   M3 Expressive Motion & Micro-Timings
+   Edge-Anchored Sheets · RippleAnimation · Wavy Progress · Shimmer
+   ========================================================================== */
+
+@keyframes scrimIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Sheets slide from edge — NEVER fade! */
+@keyframes sheetSlideUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes toastPop {
+  from {
+    transform: translateY(18px) scale(0.95);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* AndroidX RippleAnimation: 75ms in / 225ms expand / 150ms out */
+.m3e-ripple-span {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.14;
+  transform: scale(0);
+  pointer-events: none;
+  animation: m3eRippleExpand 450ms var(--md-ease-effects) forwards;
+}
+
+@keyframes m3eRippleExpand {
+  0% {
+    transform: scale(0);
+    opacity: 0.18;
+  }
+  65% {
+    transform: scale(2.6);
+    opacity: 0.12;
+  }
+  100% {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* Wavy Progress flow (1750ms linear cycle) */
+@keyframes wavySlide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-32px);
+  }
+}
+
+.wavy-svg-track {
+  animation: wavySlide 1750ms linear infinite;
+}
+
+/* Official Skeleton Shimmer: top-left -> bottom-right */
+@keyframes shimmerDiagonal {
+  0% {
+    background-position: -200% -200%;
+  }
+  100% {
+    background-position: 200% 200%;
+  }
+}
+
+.m3e-skeleton {
+  background: linear-gradient(
+    135deg,
+    var(--md-surface-container-low) 25%,
+    var(--md-surface-container-high) 50%,
+    var(--md-surface-container-low) 75%
+  );
+  background-size: 250% 250%;
+  animation: shimmerDiagonal 1.5s linear infinite;
+}
+
+/* Reduced Motion Compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

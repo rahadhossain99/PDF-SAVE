@@ -1,0 +1,188 @@
+/* ==========================================================================
+   M3 Expressive (v3.0) Design Tokens — Light-First Sunlit Pastel-Tonal
+   Bengali Multi-Script Optics: Noto Sans Bengali · Anek Bangla · Mina
+   ========================================================================== */
+
+:root {
+  /* Default Turquoise Sunlit Pastel-Tonal Light Palette */
+  --md-primary: #006972;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #b7eef5;
+  --md-on-primary-container: #002023;
+
+  --md-secondary: #1d6a5f;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #c8f5e5;
+  --md-on-secondary-container: #00201b;
+
+  --md-tertiary: #8c6200;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #fff3c4;
+  --md-on-tertiary-container: #2b1d00;
+
+  --md-surface: #f1fafb;
+  --md-surface-dim: #d8e7e9;
+  --md-surface-bright: #f7fdfd;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #eaf6f8;
+  --md-surface-container: #e2f1f3;
+  --md-surface-container-high: #d8ecef;
+  --md-surface-container-highest: #cee6ea;
+
+  --md-on-surface: #132022;
+  --md-on-surface-variant: #3f5255;
+  --md-outline: #6e8285;
+  --md-outline-variant: #c2d5d8;
+
+  --md-nav-surface: #dcf1f4;
+  --md-highlight-surface: #fff3c4;
+  --md-gradient-start: #00838f;
+  --md-gradient-end: #a7f3d0;
+
+  --md-error: #ba1a1a;
+  --md-on-error: #ffffff;
+  --md-error-container: #ffdad6;
+  --md-on-error-container: #410002;
+
+  /* 10-Step M3 Expressive Corner Radius Scale */
+  --md-shape-none: 0px;
+  --md-shape-xs: 4px;
+  --md-shape-sm: 8px;
+  --md-shape-md: 12px;
+  --md-shape-lg: 16px;
+  --md-shape-lg-inc: 20px;
+  --md-shape-xl: 28px;
+  --md-shape-xl-inc: 32px;
+  --md-shape-2xl: 48px;
+  --md-shape-full: 9999px;
+
+  /* Typography — Bengali Multi-Script Optics */
+  --md-font-bengali: 'Noto Sans Bengali', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --md-font-display: 'Anek Bangla', 'Noto Sans Bengali', 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  /* Motion Curves (Effects critically damped, Spatial expressive) */
+  --md-ease-effects: cubic-bezier(0.2, 0, 0, 1);
+  --md-ease-spatial: cubic-bezier(0.34, 1.42, 0.64, 1);
+  --md-ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+
+  /* Layout & Safe Areas */
+  --md-max-width: 1020px;
+  --md-safe-top: env(safe-area-inset-top, 0px);
+  --md-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--md-surface);
+  color: var(--md-on-surface);
+  font-family: var(--md-font-bengali);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* M3E Typography Helpers (Bengali-safe line heights) */
+.type-display {
+  font-family: var(--md-font-display);
+  font-size: clamp(1.55rem, 4vw, 2.05rem);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.type-headline {
+  font-family: var(--md-font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.type-title-lg {
+  font-family: var(--md-font-display);
+  font-size: 1.12rem;
+  font-weight: 600;
+  line-height: 1.38;
+  margin: 0;
+}
+
+.type-title-md {
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.type-body {
+  font-size: 0.92rem;
+  font-weight: 400;
+  line-height: 1.62;
+  margin: 0;
+}
+
+.type-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+}
+
+.type-caption {
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--md-on-surface-variant);
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--md-outline-variant);
+  border-radius: var(--md-shape-full);
+}
