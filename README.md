@@ -1,20 +1,20 @@
 # PDF-SAVE
 
-> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-android-apk.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
+> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-android-apk-v2.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
 
 ## প্রজেক্ট সারসংক্ষেপ
-- **মোট ফাইল:** 34টি (408.7 KB)
+- **মোট ফাইল:** 35টি (431.6 KB)
 - **ব্রাঞ্চ:** `main`
 - **jsDelivr CDN লিংক:** `https://cdn.jsdelivr.net/gh/rahadhossain99/PDF-SAVE@main/`
 
 ## ফাইল তালিকা
-- `settings.gradle.kts` (537 B)
 - `build.gradle.kts` (74 B)
 - `gradle.properties` (136 B)
+- `settings.gradle.kts` (537 B)
 - `gradle/wrapper/gradle-wrapper.properties` (252 B)
 - `app/build.gradle.kts` (1.9 KB)
 - `app/proguard-rules.pro` (255 B)
-- `app/src/main/AndroidManifest.xml` (1.8 KB)
+- `app/src/main/AndroidManifest.xml` (2.1 KB)
 - `app/src/main/res/xml/file_paths.xml` (251 B)
 - `app/src/main/res/values/strings.xml` (123 B)
 - `app/src/main/res/values/themes.xml` (398 B)
@@ -28,17 +28,18 @@
 - `app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png` (5.5 KB)
 - `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` (9.4 KB)
 - `app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png` (7.2 KB)
-- `app/src/main/java/com/oddhay/hscpdf/PdfNativeBridge.kt` (5.5 KB)
-- `app/src/main/java/com/oddhay/hscpdf/MainActivity.kt` (5.6 KB)
+- `app/src/main/java/com/oddhay/hscpdf/MainActivity.kt` (6.3 KB)
+- `app/src/main/java/com/oddhay/hscpdf/PdfNativeBridge.kt` (8.4 KB)
+- `app/src/main/java/com/oddhay/hscpdf/PdfViewerActivity.kt` (17.0 KB)
 - `app/src/main/assets/www/favicon.svg` (1.1 KB)
+- `app/src/main/assets/www/index.html` (1.9 KB)
+- `app/src/main/assets/www/manifest.webmanifest` (1.9 KB)
+- `app/src/main/assets/www/sw.js` (2.0 KB)
 - `app/src/main/assets/www/icons/icon-192.png` (9.5 KB)
 - `app/src/main/assets/www/icons/icon-512.png` (25.7 KB)
 - `app/src/main/assets/www/icons/icon-maskable-512.png` (15.5 KB)
 - `app/src/main/assets/www/icons/icon.svg` (1.1 KB)
-- `app/src/main/assets/www/manifest.webmanifest` (1.9 KB)
-- `app/src/main/assets/www/sw.js` (2.0 KB)
-- `app/src/main/assets/www/assets/index-BnaUsTIN.css` (23.0 KB)
+- `app/src/main/assets/www/assets/index-BRMEALU1.js` (123.1 KB)
+- `app/src/main/assets/www/assets/index-KR-BXu5z.css` (23.4 KB)
 - `app/src/main/assets/www/assets/vendor-cxkclgJA.js` (137.6 KB)
-- `app/src/main/assets/www/assets/index-BzYuVbOr.js` (121.4 KB)
-- `app/src/main/assets/www/index.html` (1.9 KB)
-- `.github/workflows/build-apk.yml` (3.3 KB)
+- `.github/workflows/build-apk.yml` (3.4 KB)

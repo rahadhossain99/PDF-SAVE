@@ -8,14 +8,10 @@ import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.io.FileOutputStream
 
-/**
- * Native Kotlin Bridge exposed to the WebView as `window.AndroidPdfBridge`.
- * Stores independent PDF copies in `context.filesDir/pdfs/` and launches
- * Google Drive PDF Viewer or any installed Android PDF reader via FileProvider + Intent.ACTION_VIEW.
- */
 class PdfNativeBridge(private val activity: Activity) {
 
     private val pdfVaultDir: File by lazy {
@@ -76,13 +72,88 @@ class PdfNativeBridge(private val activity: Activity) {
         }
     }
 
+    /**
+     * Launches our built-in native PdfViewerActivity (pinch-to-zoom, double-tap zoom, swipe pages).
+     */
+    @JavascriptInterface
+    fun openPdfInAppReader(id: String, title: String): Boolean {
+        val source = vaultFileFor(id)
+        if (!source.exists() || source.length() <= 16L) return false
+
+        return try {
+            val prettyFile = File(openCacheDir, safeFileName(title))
+            source.copyTo(prettyFile, overwrite = true)
+            activity.runOnUiThread {
+                val intent = Intent(activity, PdfViewerActivity::class.java).apply {
+                    putExtra(PdfViewerActivity.EXTRA_PDF_PATH, prettyFile.absolutePath)
+                    putExtra(PdfViewerActivity.EXTRA_PDF_TITLE, title)
+                }
+                activity.startActivity(intent)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Opens the PDF directly in Google Drive PDF Viewer (falls back to chooser if Drive isn't installed).
+     */
+    @JavascriptInterface
+    fun openPdfInGoogleDrive(id: String, displayFileName: String): Boolean {
+        val source = vaultFileFor(id)
+        if (!source.exists() || source.length() <= 16L) return false
+
+        return try {
+            val prettyFile = File(openCacheDir, safeFileName(displayFileName))
+            source.copyTo(prettyFile, overwrite = true)
+
+            val uri: Uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                prettyFile
+            )
+
+            activity.runOnUiThread {
+                val driveIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/pdf")
+                    setPackage("com.google.android.apps.docs")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    activity.startActivity(driveIntent)
+                } catch (_: ActivityNotFoundException) {
+                    val fallback = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/pdf")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try {
+                        activity.startActivity(Intent.createChooser(fallback, "পিডিএফ ওপেন করুন"))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(
+                            activity,
+                            "ফোনে কোনো PDF Reader পাওয়া যায়নি।",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Opens system app chooser so user can pick any installed PDF reader.
+     */
     @JavascriptInterface
     fun openPdfNative(id: String, displayFileName: String): Boolean {
         val source = vaultFileFor(id)
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            // Copy to a cleanly named temp file in cache so Google Drive / PDF Viewer shows the real Bengali/English title!
             val prettyFile = File(openCacheDir, safeFileName(displayFileName))
             source.copyTo(prettyFile, overwrite = true)
 
@@ -100,12 +171,11 @@ class PdfNativeBridge(private val activity: Activity) {
 
             activity.runOnUiThread {
                 try {
-                    val chooser = Intent.createChooser(viewIntent, "পিডিএফ ওপেন করুন")
-                    activity.startActivity(chooser)
+                    activity.startActivity(Intent.createChooser(viewIntent, "অন্য অ্যাপে খুলুন"))
                 } catch (_: ActivityNotFoundException) {
                     Toast.makeText(
                         activity,
-                        "ফোনে কোনো PDF Reader (যেমন Google Drive) পাওয়া যায়নি।",
+                        "ফোনে কোনো PDF Reader পাওয়া যায়নি।",
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -153,12 +223,20 @@ class PdfNativeBridge(private val activity: Activity) {
                 try {
                     activity.startActivity(intent)
                 } catch (_: Exception) {
-                    // Ignore if no handler found
                 }
             }
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    @JavascriptInterface
+    fun setStatusBarTheme(isDark: Boolean) {
+        activity.runOnUiThread {
+            val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
         }
     }
 }
