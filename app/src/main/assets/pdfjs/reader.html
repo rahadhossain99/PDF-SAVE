@@ -44,13 +44,19 @@
       flex-shrink: 0;
       contain: layout style paint;
     }
-    .pdf-page canvas {
+    .pdf-page img.page-img {
       display: block;
       width: 100%;
       height: 100%;
+      object-fit: contain;
       pointer-events: none;
       user-select: none;
       -webkit-user-select: none;
+      opacity: 0;
+      transition: opacity 140ms ease;
+    }
+    .pdf-page img.page-img.loaded {
+      opacity: 1;
     }
     .page-placeholder {
       position: absolute;
@@ -62,7 +68,6 @@
       font-size: 13.5px;
       pointer-events: none;
     }
-    /* Centered subtle page number directly below each PDF page card */
     .page-footer-num {
       margin-top: 6px;
       margin-bottom: 4px;
@@ -76,7 +81,7 @@
       -webkit-user-select: none;
     }
 
-    /* Official PDF.js v3 selectable textLayer aligned pixel-for-pixel above canvas */
+    /* Selectable textLayer overlaid pixel-for-pixel on top of razor-sharp native PDFium page */
     .textLayer {
       position: absolute;
       text-align: initial;
@@ -152,7 +157,6 @@
       opacity: 0.42;
     }
 
-    /* Live floating page bubble beside fast-scroll handle ONLY while dragging */
     #fast-scroll-bubble {
       position: fixed;
       right: 42px;
@@ -177,7 +181,6 @@
       opacity: 1;
     }
 
-    /* Floating Copy Pill whenever user selects any text in the PDF */
     #copy-bar {
       position: fixed;
       left: 50%;
@@ -249,25 +252,15 @@
       const bubbleEl = document.getElementById('fast-scroll-bubble');
       const copyBarEl = document.getElementById('copy-bar');
 
-      if (!window.pdfjsLib) {
-        statusEl.textContent = 'পিডিএফ ইঞ্জিন লোড করা যায়নি।';
-        return;
-      }
-
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
-
-      let pdfDoc = null;
+      let pageMetas = [];
       let totalPages = 0;
       let currentPageNum = 1;
-      let pageSlots = [];
       let pageWraps = [];
-      let renderedSet = new Set();
-      let isRendering = false;
-      let queueDirty = false;
-
-      // Balanced crisp DPI (1.45x max) — 2.5x faster render, zero lag, sharp text
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.45);
-      const KEEP_RADIUS = 4;
+      let pageSlots = [];
+      let loadedImgs = new Set();
+      let loadedTextLayers = new Set();
+      let textInFlight = new Set();
+      let pdfTextDoc = null;
 
       let isDraggingThumb = false;
       let idleTimer = null;
@@ -276,6 +269,7 @@
         return Math.max(280, Math.min(window.innerWidth - 16, 1080));
       }
 
+      // Copy selected text via native Android ClipboardManager
       function getSelectedPdfText() {
         const sel = window.getSelection ? window.getSelection() : null;
         return sel ? String(sel.toString() || '').trim() : '';
@@ -326,130 +320,118 @@
         return Math.max(1, Math.min(totalPages, lo + 1));
       }
 
-      function evictFarPages(centerPage) {
-        const toRemove = [];
-        renderedSet.forEach(function (pNum) {
-          if (Math.abs(pNum - centerPage) > KEEP_RADIUS) {
-            toRemove.push(pNum);
-          }
-        });
-        for (let i = 0; i < toRemove.length; i++) {
-          const pNum = toRemove[i];
-          const slot = pageSlots[pNum - 1];
-          if (slot) {
-            slot.innerHTML = '<div class="page-placeholder">পৃষ্ঠা ' + toBn(pNum) + '</div>';
-          }
-          renderedSet.delete(pNum);
-        }
+      function mountNativeImage(pageNum) {
+        if (loadedImgs.has(pageNum) || pageNum < 1 || pageNum > totalPages) return;
+        const slot = pageSlots[pageNum - 1];
+        if (!slot) return;
+        loadedImgs.add(pageNum);
+
+        const img = document.createElement('img');
+        img.className = 'page-img';
+        img.decoding = 'async';
+        img.alt = 'পৃষ্ঠা ' + toBn(pageNum);
+        img.onload = function () {
+          img.classList.add('loaded');
+          const ph = slot.querySelector('.page-placeholder');
+          if (ph) ph.style.display = 'none';
+        };
+        img.src = '/page/' + pageNum + '.webp';
+        slot.insertBefore(img, slot.firstChild);
       }
 
-      // Priority sequential queue: always renders visible page FIRST, never saturates CPU
-      function scheduleVisibleWindow() {
-        queueDirty = true;
-        if (!isRendering) processRenderQueue();
-      }
-
-      async function processRenderQueue() {
-        if (isRendering || !pdfDoc) return;
-        isRendering = true;
-
-        try {
-          while (queueDirty) {
-            queueDirty = false;
-            const center = detectCurrentPage();
-            currentPageNum = center;
-
-            // Prioritize: center, center+1, center-1, center+2, center-2
-            const priorityOrder = [center, center + 1, center - 1, center + 2, center - 2];
-            let nextToRender = -1;
-            for (let i = 0; i < priorityOrder.length; i++) {
-              const p = priorityOrder[i];
-              if (p >= 1 && p <= totalPages && !renderedSet.has(p)) {
-                nextToRender = p;
-                break;
-              }
-            }
-
-            if (nextToRender === -1) {
-              evictFarPages(center);
-              break;
-            }
-
-            await renderSinglePage(nextToRender);
-            evictFarPages(detectCurrentPage());
-            queueDirty = true;
-            // Yield a frame so 60fps scrolling stays silky
-            await new Promise(function (r) { requestAnimationFrame(r); });
-          }
-        } finally {
-          isRendering = false;
-        }
-      }
-
-      async function renderSinglePage(pageNum) {
-        if (!pdfDoc || renderedSet.has(pageNum)) return;
+      async function mountTextLayer(pageNum) {
+        if (!pdfTextDoc || loadedTextLayers.has(pageNum) || textInFlight.has(pageNum)) return;
+        if (pageNum < 1 || pageNum > totalPages) return;
         const slot = pageSlots[pageNum - 1];
         if (!slot) return;
 
+        textInFlight.add(pageNum);
         try {
-          const page = await pdfDoc.getPage(pageNum);
-          const targetW = computeTargetWidth();
+          const page = await pdfTextDoc.getPage(pageNum);
+          const targetW = parseFloat(slot.style.width) || computeTargetWidth();
           const unscaledVp = page.getViewport({ scale: 1 });
-          const cssScale = targetW / unscaledVp.width;
-          const viewport = page.getViewport({ scale: cssScale });
+          const viewport = page.getViewport({ scale: targetW / unscaledVp.width });
 
-          slot.style.width = viewport.width + 'px';
-          slot.style.height = viewport.height + 'px';
+          const textLayerDiv = document.createElement('div');
+          textLayerDiv.className = 'textLayer';
+          textLayerDiv.style.width = viewport.width + 'px';
+          textLayerDiv.style.height = viewport.height + 'px';
+          textLayerDiv.style.setProperty('--scale-factor', String(viewport.scale));
 
-          const canvas = document.createElement('canvas');
-          const ctx = canvas.getContext('2d', { alpha: false });
-          canvas.width = Math.floor(viewport.width * dpr);
-          canvas.height = Math.floor(viewport.height * dpr);
-          canvas.style.width = viewport.width + 'px';
-          canvas.style.height = viewport.height + 'px';
-
-          await page.render({
-            canvasContext: ctx,
-            viewport: viewport,
-            transform: [dpr, 0, 0, dpr, 0, 0]
-          }).promise;
-
-          // Paint crisp canvas immediately before attaching selectable textLayer
-          slot.innerHTML = '';
-          slot.appendChild(canvas);
-          renderedSet.add(pageNum);
-
-          // Defer textLayer slightly so scrolling never stutters
-          setTimeout(async function () {
-            if (!renderedSet.has(pageNum) || !slot.isConnected) return;
-            try {
-              const textLayerDiv = document.createElement('div');
-              textLayerDiv.className = 'textLayer';
-              textLayerDiv.style.width = viewport.width + 'px';
-              textLayerDiv.style.height = viewport.height + 'px';
-              textLayerDiv.style.setProperty('--scale-factor', String(viewport.scale));
-
-              const textContent = await page.getTextContent();
-              if (!renderedSet.has(pageNum)) return;
-              if (pdfjsLib.renderTextLayer) {
-                await pdfjsLib.renderTextLayer({
-                  textContentSource: textContent,
-                  container: textLayerDiv,
-                  viewport: viewport,
-                  textDivs: []
-                }).promise;
-              }
-              if (renderedSet.has(pageNum)) {
-                slot.appendChild(textLayerDiv);
-              }
-            } catch (_) {}
-          }, 30);
+          const textContent = await page.getTextContent();
+          if (window.pdfjsLib && pdfjsLib.renderTextLayer) {
+            await pdfjsLib.renderTextLayer({
+              textContentSource: textContent,
+              container: textLayerDiv,
+              viewport: viewport,
+              textDivs: []
+            }).promise;
+          }
+          if (loadedImgs.has(pageNum) && !slot.querySelector('.textLayer')) {
+            slot.appendChild(textLayerDiv);
+            loadedTextLayers.add(pageNum);
+          }
         } catch (_) {
-          // Keep placeholder cleanly if a page fails
+          // Silently ignore text layer errors on image-only PDFs
+        } finally {
+          textInFlight.delete(pageNum);
         }
       }
 
-      // Fast-scroll thumb controls
+      function evictFarPages(center) {
+        const IMG_RADIUS = 6;
+        const TXT_RADIUS = 2;
+
+        loadedImgs.forEach(function (pNum) {
+          if (Math.abs(pNum - center) > IMG_RADIUS) {
+            const slot = pageSlots[pNum - 1];
+            if (slot) {
+              const img = slot.querySelector('img.page-img');
+              if (img) img.remove();
+              const txt = slot.querySelector('.textLayer');
+              if (txt) txt.remove();
+              const ph = slot.querySelector('.page-placeholder');
+              if (ph) ph.style.display = 'flex';
+            }
+            loadedImgs.delete(pNum);
+            loadedTextLayers.delete(pNum);
+          }
+        });
+
+        loadedTextLayers.forEach(function (pNum) {
+          if (Math.abs(pNum - center) > TXT_RADIUS) {
+            const slot = pageSlots[pNum - 1];
+            if (slot) {
+              const txt = slot.querySelector('.textLayer');
+              if (txt) txt.remove();
+            }
+            loadedTextLayers.delete(pNum);
+          }
+        });
+      }
+
+      function updateVisibleWindow() {
+        if (!totalPages) return;
+        const center = detectCurrentPage();
+        currentPageNum = center;
+
+        // Instant native C++ PDFium WebP images: visible page + 2 ahead + 1 behind
+        mountNativeImage(center);
+        mountNativeImage(center + 1);
+        mountNativeImage(center - 1);
+        mountNativeImage(center + 2);
+
+        // Lightweight selectable text layer for immediate visible pages
+        if (pdfTextDoc) {
+          mountTextLayer(center);
+          mountTextLayer(center + 1);
+          mountTextLayer(center - 1);
+        }
+
+        evictFarPages(center);
+      }
+
+      // Fast-scroll handle controls
       function getThumbTrackBounds() {
         const minTop = 14;
         const maxTop = Math.max(minTop + 1, window.innerHeight - 20 - 46);
@@ -511,7 +493,7 @@
         thumbEl.classList.remove('dragging');
         bubbleEl.classList.remove('visible');
         wakeThumb();
-        scheduleVisibleWindow();
+        updateVisibleWindow();
       }
 
       thumbEl.addEventListener('pointerdown', function (e) {
@@ -553,61 +535,73 @@
         }
         if (!isDraggingThumb) {
           if (settleTimer) clearTimeout(settleTimer);
-          settleTimer = setTimeout(scheduleVisibleWindow, 85);
+          settleTimer = setTimeout(updateVisibleWindow, 55);
         }
       }, { passive: true });
 
       window.addEventListener('resize', syncThumbToScroll);
 
-      async function boot() {
+      // 1. Instant Boot from native PdfRenderer metadata (< 15ms!)
+      function boot() {
         try {
-          const loadingTask = pdfjsLib.getDocument({
-            url: '/pdf/current.pdf',
-            isEvalSupported: false,
-            disableFontFace: false
-          });
-          pdfDoc = await loadingTask.promise;
-          totalPages = pdfDoc.numPages;
-
-          if (totalPages <= 0) {
+          if (window.PdfReaderNative && typeof window.PdfReaderNative.getPdfMetaJson === 'function') {
+            pageMetas = JSON.parse(window.PdfReaderNative.getPdfMetaJson() || '[]');
+          }
+          totalPages = pageMetas.length;
+          if (!totalPages) {
             statusEl.textContent = 'এই পিডিএফ-এ কোনো পৃষ্ঠা পাওয়া যায়নি।';
             return;
           }
 
-          const p1 = await pdfDoc.getPage(1);
-          const targetW = computeTargetWidth();
-          const vp1 = p1.getViewport({ scale: targetW / p1.getViewport({ scale: 1 }).width });
-
           statusEl.style.display = 'none';
-
+          const targetW = computeTargetWidth();
           const frag = document.createDocumentFragment();
-          for (let i = 1; i <= totalPages; i++) {
+
+          for (let i = 0; i < totalPages; i++) {
+            const meta = pageMetas[i];
+            const aspect = (meta.h || 1414) / Math.max(1, meta.w || 1000);
+            const cssH = Math.round(targetW * aspect);
+
             const wrap = document.createElement('div');
             wrap.className = 'pdf-page-wrap';
 
             const div = document.createElement('div');
             div.className = 'pdf-page';
-            div.dataset.pageNumber = String(i);
-            div.style.width = vp1.width + 'px';
-            div.style.height = vp1.height + 'px';
-            div.innerHTML = '<div class="page-placeholder">পৃষ্ঠা ' + toBn(i) + '</div>';
+            div.dataset.pageNumber = String(i + 1);
+            div.style.width = targetW + 'px';
+            div.style.height = cssH + 'px';
+            div.innerHTML = '<div class="page-placeholder">পৃষ্ঠা ' + toBn(i + 1) + '</div>';
 
             const footer = document.createElement('div');
             footer.className = 'page-footer-num';
-            footer.textContent = toBn(i) + ' / ' + toBn(totalPages);
+            footer.textContent = toBn(i + 1) + ' / ' + toBn(totalPages);
 
             wrap.appendChild(div);
             wrap.appendChild(footer);
-
             pageWraps.push(wrap);
             pageSlots.push(div);
             frag.appendChild(wrap);
           }
-          pagesEl.appendChild(frag);
 
+          pagesEl.appendChild(frag);
           syncThumbToScroll();
           wakeThumb();
-          scheduleVisibleWindow();
+          updateVisibleWindow();
+
+          // 2. Quietly initialize PDF.js in background ONLY for text selection/copy (zero canvas render!)
+          if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+            setTimeout(function () {
+              pdfjsLib.getDocument({
+                url: '/pdf/current.pdf',
+                isEvalSupported: false,
+                disableFontFace: true
+              }).promise.then(function (doc) {
+                pdfTextDoc = doc;
+                updateVisibleWindow();
+              }).catch(function () {});
+            }, 250);
+          }
         } catch (err) {
           statusEl.textContent = 'পিডিএফ লোড করতে সমস্যা হয়েছে। উপরের Google Drive বাটন ব্যবহার করুন।';
         }

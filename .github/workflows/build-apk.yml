@@ -67,15 +67,15 @@ jobs:
 
       - name: Prepare Release APK Filename
         run: |
-          cp app/build/outputs/apk/release/app-release.apk Oddhay-HSC-PDF-v1.5.0.apk
-          ls -lh Oddhay-HSC-PDF-v1.5.0.apk
+          cp app/build/outputs/apk/release/app-release.apk Oddhay-HSC-PDF-v1.7.0.apk
+          ls -lh Oddhay-HSC-PDF-v1.7.0.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.5.0
-          name: "অধ্যায় (Oddhay) HSC PDF v1.5.0"
-          body: "M3 Expressive HSC Science PDF Vault v1.5.0 — নেটিভ জুমযোগ্য ইন-অ্যাপ PDF রিডার, ১-ট্যাপে সরাসরি Google Drive ওপেন, স্মুথ গ্রিপ ড্র্যাগ-টু-রিঅর্ডার, মসৃণ সাবজেক্ট পিল অ্যানিমেশন এবং স্ট্যাটাস বার ফিক্স।"
+          tag_name: v1.7.0
+          name: "অধ্যায় (Oddhay) HSC PDF v1.7.0"
+          body: "M3 Expressive HSC Science PDF Vault v1.7.0 — নেটিভ জুমযোগ্য ইন-অ্যাপ PDF রিডার, ১-ট্যাপে সরাসরি Google Drive ওপেন, স্মুথ গ্রিপ ড্র্যাগ-টু-রিঅর্ডার, মসৃণ সাবজেক্ট পিল অ্যানিমেশন এবং স্ট্যাটাস বার ফিক্স।"
           make_latest: "true"
           fail_on_unmatched_files: true
-          files: Oddhay-HSC-PDF-v1.5.0.apk
+          files: Oddhay-HSC-PDF-v1.7.0.apk

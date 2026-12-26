@@ -2,14 +2,19 @@ package com.oddhay.hscpdf
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 
 class PdfNativeBridge(private val activity: Activity) {
@@ -22,17 +27,20 @@ class PdfNativeBridge(private val activity: Activity) {
         File(activity.cacheDir, "open_pdfs").apply { if (!exists()) mkdirs() }
     }
 
+    private val tempBackupFile: File
+        get() = File(activity.cacheDir, "oddhay_backup_export.tmp")
+
     private fun safeId(rawId: String): String {
         return rawId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
     }
 
-    private fun safeFileName(rawName: String): String {
+    private fun safeFileName(rawName: String, defaultExt: String = ".pdf"): String {
         val cleaned = rawName.trim()
             .replace(Regex("[<>:\"/\\\\|?*\\u0000-\\u001F]"), "_")
             .replace(Regex("\\s+"), "_")
             .take(80)
-        val base = if (cleaned.isEmpty()) "oddhay_document" else cleaned
-        return if (base.lowercase().endsWith(".pdf")) base else "$base.pdf"
+        val base = if (cleaned.isEmpty()) "oddhay_file" else cleaned
+        return if (base.lowercase().endsWith(defaultExt)) base else "$base$defaultExt"
     }
 
     private fun vaultFileFor(id: String): File {
@@ -73,7 +81,75 @@ class PdfNativeBridge(private val activity: Activity) {
     }
 
     /**
-     * Launches our continuous-scroll native Kotlin PdfViewerActivity.
+     * Chunked JSON backup export into Android's public Downloads folder (MediaStore on API 29+).
+     */
+    @JavascriptInterface
+    fun beginBackupDownload(): Boolean {
+        return try {
+            val f = tempBackupFile
+            if (f.exists()) f.delete()
+            f.createNewFile()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun appendBackupDownloadChunk(utf8Chunk: String): Boolean {
+        return try {
+            FileOutputStream(tempBackupFile, true).use { fos ->
+                fos.write(utf8Chunk.toByteArray(Charsets.UTF_8))
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun finishBackupDownload(rawFileName: String): String {
+        val src = tempBackupFile
+        if (!src.exists() || src.length() == 0L) return ""
+        val fileName = safeFileName(rawFileName, ".json")
+
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = activity.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return ""
+                resolver.openOutputStream(uri)?.use { out ->
+                    FileInputStream(src).use { inp -> inp.copyTo(out) }
+                } ?: return ""
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                src.delete()
+                fileName
+            } else {
+                @Suppress("DEPRECATION")
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                val outFile = File(downloadsDir, fileName)
+                FileInputStream(src).use { inp ->
+                    FileOutputStream(outFile).use { out -> inp.copyTo(out) }
+                }
+                src.delete()
+                outFile.name
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * Launches our hybrid native PDFium + selectable text PdfViewerActivity.
      */
     @JavascriptInterface
     fun openPdfInAppReader(id: String, title: String): Boolean {
@@ -81,7 +157,7 @@ class PdfNativeBridge(private val activity: Activity) {
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(title))
+            val prettyFile = File(openCacheDir, safeFileName(title, ".pdf"))
             source.copyTo(prettyFile, overwrite = true)
             activity.runOnUiThread {
                 val intent = Intent(activity, PdfViewerActivity::class.java).apply {
@@ -96,16 +172,13 @@ class PdfNativeBridge(private val activity: Activity) {
         }
     }
 
-    /**
-     * Opens the PDF directly in Google Drive PDF Viewer (falls back to chooser if Drive isn't installed).
-     */
     @JavascriptInterface
     fun openPdfInGoogleDrive(id: String, displayFileName: String): Boolean {
         val source = vaultFileFor(id)
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(displayFileName))
+            val prettyFile = File(openCacheDir, safeFileName(displayFileName, ".pdf"))
             source.copyTo(prettyFile, overwrite = true)
 
             val uri: Uri = FileProvider.getUriForFile(
@@ -145,16 +218,13 @@ class PdfNativeBridge(private val activity: Activity) {
         }
     }
 
-    /**
-     * Opens system app chooser so user can pick any installed PDF reader.
-     */
     @JavascriptInterface
     fun openPdfNative(id: String, displayFileName: String): Boolean {
         val source = vaultFileFor(id)
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(displayFileName))
+            val prettyFile = File(openCacheDir, safeFileName(displayFileName, ".pdf"))
             source.copyTo(prettyFile, overwrite = true)
 
             val uri: Uri = FileProvider.getUriForFile(
@@ -192,7 +262,7 @@ class PdfNativeBridge(private val activity: Activity) {
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(displayFileName))
+            val prettyFile = File(openCacheDir, safeFileName(displayFileName, ".pdf"))
             source.copyTo(prettyFile, overwrite = true)
             val uri: Uri = FileProvider.getUriForFile(
                 activity,

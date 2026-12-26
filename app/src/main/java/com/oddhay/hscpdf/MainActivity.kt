@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
-    private val multiPdfPickerLauncher = registerForActivityResult(
+    private val filePickerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val callback = filePathCallback
@@ -123,7 +123,6 @@ class MainActivity : ComponentActivity() {
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
-                // Tell CSS that native Android already applied system bar insets so zero double-gap occurs.
                 view.evaluateJavascript(
                     "document.documentElement.classList.add('in-android-apk');",
                     null
@@ -156,14 +155,30 @@ class MainActivity : ComponentActivity() {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
 
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/pdf"
-                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                val acceptList = fileChooserParams.acceptTypes
+                    ?.map { it.lowercase() }
+                    .orEmpty()
+                val wantsJson = acceptList.any { it.contains("json") }
+
+                val intent = if (wantsJson) {
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(
+                            Intent.EXTRA_MIME_TYPES,
+                            arrayOf("application/json", "text/plain", "application/octet-stream")
+                        )
+                    }
+                } else {
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    }
                 }
 
                 return try {
-                    multiPdfPickerLauncher.launch(intent)
+                    filePickerLauncher.launch(intent)
                     true
                 } catch (_: Exception) {
                     filePathCallback = null
