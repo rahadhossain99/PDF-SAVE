@@ -1,0 +1,64 @@
+{
+  "id": "./",
+  "name": "অধ্যায় — HSC PDF লাইব্রেরি",
+  "short_name": "অধ্যায়",
+  "description": "এইচএসসি বিজ্ঞান বিভাগের ৯টি বিষয়ের অধ্যায়ভিত্তিক পিডিএফ ভল্ট ও অফলাইন রিডার।",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#F1FAFB",
+  "theme_color": "#00838F",
+  "lang": "bn",
+  "dir": "ltr",
+  "categories": ["education", "books", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "নতুন পিডিএফ আপলোড",
+      "short_name": "আপলোড",
+      "description": "দ্রুত একটি পিডিএফ অধ্যায়ভিত্তিক সেভ করুন",
+      "url": "./?action=upload",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "সংরক্ষিত পিডিএফ",
+      "short_name": "সংরক্ষিত",
+      "description": "স্টার করা ও সাম্প্রতিক পিডিএফ দেখুন",
+      "url": "./?tab=saved",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
