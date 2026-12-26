@@ -1,6 +1,6 @@
 # PDF-SAVE
 
-> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-android-apk-v5.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
+> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-android-apk-v6.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
 
 ## প্রজেক্ট সারসংক্ষেপ
 - **মোট ফাইল:** 38টি (1.78 MB)
@@ -33,7 +33,7 @@
 - `app/src/main/java/com/oddhay/hscpdf/PdfViewerActivity.kt` (9.5 KB)
 - `app/src/main/assets/pdfjs/pdf.min.js` (312.5 KB)
 - `app/src/main/assets/pdfjs/pdf.worker.min.js` (1.04 MB)
-- `app/src/main/assets/pdfjs/reader.html` (18.7 KB)
+- `app/src/main/assets/pdfjs/reader.html` (20.0 KB)
 - `app/src/main/assets/www/favicon.svg` (1.1 KB)
 - `app/src/main/assets/www/index.html` (1.9 KB)
 - `app/src/main/assets/www/manifest.webmanifest` (1.9 KB)
@@ -42,7 +42,7 @@
 - `app/src/main/assets/www/icons/icon-512.png` (25.7 KB)
 - `app/src/main/assets/www/icons/icon-maskable-512.png` (15.5 KB)
 - `app/src/main/assets/www/icons/icon.svg` (1.1 KB)
-- `app/src/main/assets/www/assets/index-B7J2kCl3.js` (127.9 KB)
-- `app/src/main/assets/www/assets/index-CzqjHRlP.css` (23.6 KB)
+- `app/src/main/assets/www/assets/index-BKBev6MG.css` (23.8 KB)
+- `app/src/main/assets/www/assets/index-BThrhX4L.js` (129.0 KB)
 - `app/src/main/assets/www/assets/vendor-cxkclgJA.js` (137.6 KB)
 - `.github/workflows/build-apk.yml` (3.4 KB)
