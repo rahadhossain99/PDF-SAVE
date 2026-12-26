@@ -4,11 +4,20 @@ import { HSC_SUBJECTS, PDF_TAG_META } from '../../data/subjects';
 import { ExpressiveSheet } from '../m3e/ExpressiveSheet';
 import { SpringButton } from '../m3e/SpringButton';
 import { WavyProgress } from '../m3e/WavyProgress';
-import { IconCheck, IconPdfFile, IconUploadPdf } from '../icons/Icons';
+import { IconCheck, IconClose, IconPdfFile, IconUploadPdf } from '../icons/Icons';
 import { cleanDefaultTitleFromFilename, validateStrictPdf } from '../../services/pdfUtils';
 import { formatFileSizeBn, toBengaliDigits } from '../../utils/bengali';
 import { triggerHaptic } from '../../physics/haptics';
 import { playMicroSound } from '../../physics/microAcoustics';
+
+export interface QueuedPdfUploadItem {
+  localKey: string;
+  file: File;
+  title: string;
+  pageCountEstimate: number | null;
+  sha256: string;
+  isDuplicate: boolean;
+}
 
 interface UploadPdfSheetProps {
   open: boolean;
@@ -17,9 +26,12 @@ interface UploadPdfSheetProps {
   chaptersBySubject: Record<SubjectId, ChapterDefinition[]>;
   existingDocs: PdfDocumentMeta[];
   onClose: () => void;
-  onSavePdf: (
-    meta: Omit<PdfDocumentMeta, 'id' | 'createdAt' | 'updatedAt' | 'sortOrder'>,
-    file: File
+  onSavePdfsBatch: (
+    items: Array<{
+      meta: Omit<PdfDocumentMeta, 'id' | 'createdAt' | 'updatedAt' | 'sortOrder'>;
+      file: File;
+    }>,
+    onProgress: (ratio: number) => void
   ) => Promise<void>;
 }
 
@@ -30,26 +42,22 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
   chaptersBySubject,
   existingDocs,
   onClose,
-  onSavePdf
+  onSavePdfsBatch
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [subjectId, setSubjectId] = useState<SubjectId>(initialSubjectId);
   const [chapterId, setChapterId] = useState<string>(initialChapterId || '');
-  const [title, setTitle] = useState('');
   const [tag, setTag] = useState<PdfTag>('handnote');
   const [note, setNote] = useState('');
   const [driveUrl, setDriveUrl] = useState('');
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [pageCountEstimate, setPageCountEstimate] = useState<number | null>(null);
-  const [sha256, setSha256] = useState('');
+  const [queuedItems, setQueuedItems] = useState<QueuedPdfUploadItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [validating, setValidating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
 
   const chapters = chaptersBySubject[subjectId] || [];
 
@@ -62,15 +70,11 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           ? initialChapterId
           : list[0]?.id || ''
       );
-      setTitle('');
       setTag('handnote');
       setNote('');
       setDriveUrl('');
-      setSelectedFile(null);
-      setPageCountEstimate(null);
-      setSha256('');
+      setQueuedItems([]);
       setErrorMsg(null);
-      setDuplicateWarning(null);
       setUploadProgress(0);
     }
   }, [open, initialSubjectId, initialChapterId, chaptersBySubject]);
@@ -81,50 +85,74 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
     setChapterId(list[0]?.id || '');
   };
 
-  const processFile = async (file: File | undefined | null) => {
-    if (!file) return;
+  const processFiles = async (fileList: FileList | File[] | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     setErrorMsg(null);
-    setDuplicateWarning(null);
     setValidating(true);
 
-    const check = await validateStrictPdf(file);
+    const accepted: QueuedPdfUploadItem[] = [];
+    let rejectedCount = 0;
+
+    for (const file of files) {
+      const check = await validateStrictPdf(file);
+      if (!check.valid) {
+        rejectedCount += 1;
+        continue;
+      }
+      const dup = existingDocs.some((d) => d.sha256 && d.sha256 === check.sha256);
+      accepted.push({
+        localKey: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        title: cleanDefaultTitleFromFilename(file.name),
+        pageCountEstimate: check.pageCountEstimate,
+        sha256: check.sha256,
+        isDuplicate: dup
+      });
+    }
+
     setValidating(false);
 
-    if (!check.valid) {
+    if (accepted.length > 0) {
+      triggerHaptic('confirm');
+      playMicroSound('pop');
+      setQueuedItems((prev) => [...prev, ...accepted]);
+    }
+
+    if (rejectedCount > 0) {
       triggerHaptic('reject');
       playMicroSound('error');
-      setSelectedFile(null);
-      setErrorMsg(check.reasonBn || 'শুধুমাত্র বৈধ PDF ফাইল আপলোড করা যাবে।');
-      return;
+      setErrorMsg(
+        `${toBengaliDigits(rejectedCount)}টি ফাইল বৈধ PDF (.pdf) না হওয়ায় বাদ দেওয়া হয়েছে।`
+      );
     }
 
-    triggerHaptic('confirm');
-    playMicroSound('pop');
-    setSelectedFile(file);
-    setPageCountEstimate(check.pageCountEstimate);
-    setSha256(check.sha256);
-
-    if (!title.trim()) {
-      setTitle(cleanDefaultTitleFromFilename(file.name));
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
+  };
 
-    const dup = existingDocs.find((d) => d.sha256 && d.sha256 === check.sha256);
-    if (dup) {
-      setDuplicateWarning(`সতর্কতা: "${dup.title}" নামে একই পিডিএফ আগে থেকে সেভ করা আছে।`);
-    }
+  const updateItemTitle = (localKey: string, nextTitle: string) => {
+    setQueuedItems((prev) =>
+      prev.map((item) => (item.localKey === localKey ? { ...item, title: nextTitle } : item))
+    );
+  };
+
+  const removeQueuedItem = (localKey: string) => {
+    triggerHaptic('tick');
+    setQueuedItems((prev) => prev.filter((item) => item.localKey !== localKey));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!selectedFile) {
+    if (queuedItems.length === 0) {
       triggerHaptic('reject');
-      setErrorMsg('অনুগ্রহ করে প্রথমে একটি PDF (.pdf) ফাইল নির্বাচন করুন।');
+      setErrorMsg('অনুগ্রহ করে কমপক্ষে একটি PDF (.pdf) ফাইল নির্বাচন করুন।');
       return;
     }
 
-    const cleanTitle = title.trim() || cleanDefaultTitleFromFilename(selectedFile.name);
     if (!chapterId) {
       triggerHaptic('reject');
       setErrorMsg('অনুগ্রহ করে একটি অধ্যায় নির্বাচন করুন।');
@@ -132,29 +160,30 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
     }
 
     setSaving(true);
-    setUploadProgress(0.35);
+    setUploadProgress(0.1);
 
     try {
-      setUploadProgress(0.75);
-      await onSavePdf(
-        {
-          title: cleanTitle,
-          fileName: selectedFile.name,
+      const batch = queuedItems.map((item) => ({
+        file: item.file,
+        meta: {
+          title: item.title.trim() || cleanDefaultTitleFromFilename(item.file.name),
+          fileName: item.file.name,
           subjectId,
           chapterId,
           tag,
-          fileSize: selectedFile.size,
-          pageCountEstimate,
-          sha256,
+          fileSize: item.file.size,
+          pageCountEstimate: item.pageCountEstimate,
+          sha256: item.sha256,
           note: note.trim(),
-          driveUrl: driveUrl.trim(),
+          driveUrl: queuedItems.length === 1 ? driveUrl.trim() : '',
           isStarred: false,
           isRead: false,
           readCount: 0,
           lastOpenedAt: null
-        },
-        selectedFile
-      );
+        }
+      }));
+
+      await onSavePdfsBatch(batch, (ratio) => setUploadProgress(ratio));
       setUploadProgress(1);
       triggerHaptic('confirm');
       playMicroSound('confirm');
@@ -171,8 +200,8 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
   return (
     <ExpressiveSheet
       open={open}
-      title="নতুন পিডিএফ আপলোড"
-      subtitle="সম্পূর্ণ কপি অ্যাপে সেভ হবে · ফোন থেকে মূল ফাইল ডিলিট করলেও থাকবে"
+      title="পিডিএফ আপলোড (এক বা একাধিক)"
+      subtitle="একসাথে অনেকগুলো PDF নির্বাচন করতে পারবেন · ফোন থেকে ডিলিট করলেও অ্যাপে থাকবে"
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -180,13 +209,14 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           ref={fileInputRef}
           type="file"
           accept="application/pdf,.pdf"
+          multiple
           style={{ display: 'none' }}
-          onChange={(e) => processFile(e.target.files?.[0])}
+          onChange={(e) => processFiles(e.target.files)}
         />
 
         <div
           className={`pdf-dropzone ${isDragging ? 'dragging' : ''} ${
-            selectedFile ? 'has-file' : ''
+            queuedItems.length > 0 ? 'has-file' : ''
           }`}
           role="button"
           tabIndex={0}
@@ -205,33 +235,30 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           onDrop={(e) => {
             e.preventDefault();
             setIsDragging(false);
-            processFile(e.dataTransfer.files?.[0]);
+            processFiles(e.dataTransfer.files);
           }}
         >
           <div
             className="pdf-icon-box"
-            style={{ width: 52, height: 52, borderRadius: 'var(--md-shape-lg)' }}
+            style={{ width: 50, height: 50, borderRadius: 'var(--md-shape-lg)' }}
           >
-            {selectedFile ? <IconCheck size={24} /> : <IconUploadPdf size={24} />}
+            {queuedItems.length > 0 ? <IconCheck size={23} /> : <IconUploadPdf size={23} />}
           </div>
 
           {validating ? (
-            <div className="type-title-md">PDF ফাইল যাচাই করা হচ্ছে...</div>
-          ) : selectedFile ? (
+            <div className="type-title-md">PDF ফাইলগুলো যাচাই করা হচ্ছে...</div>
+          ) : queuedItems.length > 0 ? (
             <>
-              <div className="type-title-md" style={{ wordBreak: 'break-word' }}>
-                {selectedFile.name}
+              <div className="type-title-md tnum">
+                {toBengaliDigits(queuedItems.length)}টি PDF নির্বাচিত হয়েছে
               </div>
-              <div className="type-caption tnum">
-                {formatFileSizeBn(selectedFile.size)}
-                {pageCountEstimate ? ` · আনুমানিক ${toBengaliDigits(pageCountEstimate)} পৃষ্ঠা` : ''} · পরিবর্তন করতে ট্যাপ করুন
-              </div>
+              <div className="type-caption">আরও PDF যোগ করতে এখানে ট্যাপ করুন</div>
             </>
           ) : (
             <>
-              <div className="type-title-md">ডাউনলোড করা PDF নির্বাচন করুন</div>
+              <div className="type-title-md">এক বা একাধিক PDF নির্বাচন করুন</div>
               <div className="type-caption">
-                আপলোডের পর মূল ফাইল ফোন থেকে ডিলিট করলেও অ্যাপে সুরক্ষিত থাকবে
+                যে সিরিয়ালে নির্বাচন করবেন, সেই সিরিয়ালেই অধ্যায়ে সেভ হবে
               </div>
             </>
           )}
@@ -252,36 +279,60 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           </div>
         ) : null}
 
-        {duplicateWarning ? (
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 'var(--md-shape-md)',
-              background: 'var(--md-tertiary-container)',
-              color: 'var(--md-on-tertiary-container)',
-              fontSize: '0.82rem',
-              fontWeight: 600
-            }}
-          >
-            {duplicateWarning}
+        {/* Queued Files Editable Title List */}
+        {queuedItems.length > 0 ? (
+          <div className="field-group">
+            <span className="field-label tnum">
+              নির্বাচিত পিডিএফ ও শিরোনাম ({toBengaliDigits(queuedItems.length)}টি)
+            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {queuedItems.map((item, idx) => (
+                <div
+                  key={item.localKey}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: '10px 12px',
+                    borderRadius: 'var(--md-shape-lg)',
+                    background: 'var(--md-surface-container-low)'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="pdf-serial-badge tnum">{toBengaliDigits(idx + 1)}</span>
+                    <input
+                      type="text"
+                      className="m3e-input"
+                      style={{ minHeight: 40, padding: '8px 12px', fontSize: '0.88rem' }}
+                      value={item.title}
+                      onChange={(e) => updateItemTitle(item.localKey, e.target.value)}
+                      placeholder="পিডিএফ শিরোনাম"
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn ghost"
+                      style={{ width: 34, height: 34 }}
+                      aria-label="তালিকা থেকে সরান"
+                      onClick={() => removeQueuedItem(item.localKey)}
+                    >
+                      <IconClose size={17} />
+                    </button>
+                  </div>
+                  <div className="type-caption tnum" style={{ paddingLeft: 32 }}>
+                    {formatFileSizeBn(item.file.size)}
+                    {item.pageCountEstimate
+                      ? ` · ${toBengaliDigits(item.pageCountEstimate)} পৃষ্ঠা`
+                      : ''}
+                    {item.isDuplicate ? ' · (আগে থেকে সেভ করা আছে)' : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
 
-        <div className="field-group">
-          <label className="field-label" htmlFor="pdf-title-input">
-            পিডিএফ-এর শিরোনাম (Title)
-          </label>
-          <input
-            id="pdf-title-input"
-            type="text"
-            className="m3e-input"
-            placeholder="যেমন: কোষ ও এর গঠন — সম্পূর্ণ হ্যান্ডনোট"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-          />
-        </div>
-
+        {/* Subject Selector */}
         <div className="field-group">
           <label className="field-label" htmlFor="pdf-subject-select">
             বিষয় নির্বাচন করুন
@@ -300,6 +351,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           </select>
         </div>
 
+        {/* Serial Chapter Selector */}
         <div className="field-group">
           <label className="field-label" htmlFor="pdf-chapter-select">
             অধ্যায় নির্বাচন করুন (সিরিয়াল অনুযায়ী)
@@ -318,6 +370,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           </select>
         </div>
 
+        {/* Tag Selector */}
         <div className="field-group">
           <span className="field-label">ক্যাটাগরি / ট্যাগ</span>
           <div className="chip-wrap">
@@ -337,19 +390,21 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           </div>
         </div>
 
-        <div className="field-group">
-          <label className="field-label" htmlFor="pdf-drive-url">
-            গুগল ড্রাইভ লিংক (ঐচ্ছিক — সরাসরি Drive অ্যাপে খুলতে চাইলে)
-          </label>
-          <input
-            id="pdf-drive-url"
-            type="url"
-            className="m3e-input"
-            placeholder="https://drive.google.com/file/d/..."
-            value={driveUrl}
-            onChange={(e) => setDriveUrl(e.target.value)}
-          />
-        </div>
+        {queuedItems.length <= 1 ? (
+          <div className="field-group">
+            <label className="field-label" htmlFor="pdf-drive-url">
+              গুগল ড্রাইভ লিংক (ঐচ্ছিক)
+            </label>
+            <input
+              id="pdf-drive-url"
+              type="url"
+              className="m3e-input"
+              placeholder="https://drive.google.com/file/d/..."
+              value={driveUrl}
+              onChange={(e) => setDriveUrl(e.target.value)}
+            />
+          </div>
+        ) : null}
 
         <div className="field-group">
           <label className="field-label" htmlFor="pdf-note-input">
@@ -374,9 +429,20 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
         ) : null}
 
         <div style={{ display: 'flex', gap: 10, paddingTop: 4 }}>
-          <SpringButton type="submit" variant="filled" fullWidth disabled={saving || !selectedFile}>
+          <SpringButton
+            type="submit"
+            variant="filled"
+            fullWidth
+            disabled={saving || queuedItems.length === 0}
+          >
             <IconPdfFile size={18} />
-            <span>{saving ? 'সেভ হচ্ছে...' : 'অধ্যায়ে সেভ করুন'}</span>
+            <span>
+              {saving
+                ? 'সেভ হচ্ছে...'
+                : queuedItems.length > 1
+                  ? `${toBengaliDigits(queuedItems.length)}টি পিডিএফ সেভ করুন`
+                  : 'অধ্যায়ে সেভ করুন'}
+            </span>
           </SpringButton>
         </div>
       </form>

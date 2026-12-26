@@ -23,7 +23,7 @@
   width: 100%;
   max-width: var(--md-max-width);
   margin: 0 auto;
-  padding: calc(12px + var(--md-safe-top)) 16px calc(114px + var(--md-safe-bottom));
+  padding: calc(12px + var(--md-safe-top)) 16px calc(178px + var(--md-safe-bottom));
 }
 
 @media (min-width: 840px) {
@@ -719,12 +719,12 @@
 .m3e-fab {
   position: fixed;
   right: 18px;
-  bottom: calc(82px + var(--md-safe-bottom));
+  bottom: calc(86px + var(--md-safe-bottom));
   z-index: 42;
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  height: 56px;
+  height: 50px;
   padding: 0 20px;
   border-radius: var(--md-shape-lg-inc);
   background: var(--md-primary);
@@ -1066,4 +1066,37 @@
   background: transparent;
   font-size: 0.95rem;
   outline: none;
+}
+
+/* ---------- Serial Number Badge & Touch Drag-to-Reorder ---------- */
+.pdf-serial-badge {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  font-size: 0.76rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.connected-item.drag-row-active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  transform: scale(1.015);
+  border-radius: var(--md-shape-xl) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+  z-index: 10;
+  touch-action: none;
+}
+
+.connected-item.drag-row-target {
+  outline: 2px dashed var(--md-primary);
+  outline-offset: -2px;
+  background: var(--md-surface-container-low);
 }

@@ -1,9 +1,9 @@
 # PDF-SAVE
 
-> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-hsc-pdf-pwa-v2.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
+> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-hsc-pdf-pwa-v3.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
 
 ## প্রজেক্ট সারসংক্ষেপ
-- **মোট ফাইল:** 52টি (299.5 KB)
+- **মোট ফাইল:** 53টি (314.9 KB)
 - **ব্রাঞ্চ:** `main`
 - **jsDelivr CDN লিংক:** `https://cdn.jsdelivr.net/gh/rahadhossain99/PDF-SAVE@main/`
 
@@ -31,13 +31,14 @@
 - `src/physics/microAcoustics.ts` (2.4 KB)
 - `src/utils/bengali.ts` (2.7 KB)
 - `src/utils/searchEngine.ts` (3.2 KB)
-- `src/db/indexedDb.ts` (8.4 KB)
+- `src/db/indexedDb.ts` (9.1 KB)
 - `src/db/backupService.ts` (1.1 KB)
 - `src/services/pdfUtils.ts` (3.4 KB)
-- `src/services/externalOpenService.ts` (5.8 KB)
+- `src/services/externalOpenService.ts` (5.6 KB)
 - `src/services/pwaService.ts` (1.9 KB)
+- `src/services/nativeBridge.ts` (3.1 KB)
 - `src/theme/tokens.css` (4.2 KB)
-- `src/theme/components.css` (23.1 KB)
+- `src/theme/components.css` (23.9 KB)
 - `src/theme/animations.css` (2.1 KB)
 - `src/theme/ThemeProvider.tsx` (5.8 KB)
 - `src/components/icons/Icons.tsx` (9.4 KB)
@@ -48,15 +49,15 @@
 - `src/components/m3e/FloatingNavBar.tsx` (3.7 KB)
 - `src/components/subjects/SubjectRail.tsx` (2.8 KB)
 - `src/components/subjects/SubjectOverviewGrid.tsx` (5.5 KB)
-- `src/components/chapters/PdfListItem.tsx` (3.7 KB)
-- `src/components/chapters/ChapterAccordionList.tsx` (13.3 KB)
-- `src/components/upload/UploadPdfSheet.tsx` (13.4 KB)
+- `src/components/chapters/PdfListItem.tsx` (5.1 KB)
+- `src/components/chapters/ChapterAccordionList.tsx` (19.0 KB)
+- `src/components/upload/UploadPdfSheet.tsx` (15.9 KB)
 - `src/components/reader/PdfActionModal.tsx` (13.3 KB)
 - `src/components/reader/InAppPdfViewer.tsx` (5.0 KB)
 - `src/components/search/GlobalSearchView.tsx` (4.8 KB)
 - `src/components/bookmarks/SavedAndRecentView.tsx` (4.5 KB)
 - `src/components/settings/SettingsView.tsx` (11.3 KB)
-- `src/App.tsx` (19.7 KB)
+- `src/App.tsx` (21.1 KB)
 - `src/main.tsx` (547 B)
 - `README.md` (4.1 KB)
 - `.gitignore` (36 B)

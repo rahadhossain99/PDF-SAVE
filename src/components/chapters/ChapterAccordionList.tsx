@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ChapterDefinition, PdfDocumentMeta, PdfTag, SubjectDefinition } from '../../types';
 import { PDF_TAG_META } from '../../data/subjects';
 import {
@@ -23,6 +23,7 @@ interface ChapterAccordionListProps {
   onQuickOpenDrive: (doc: PdfDocumentMeta) => void;
   onToggleStar: (doc: PdfDocumentMeta) => void;
   onRequestDelete: (doc: PdfDocumentMeta) => void;
+  onReorderChapterPdfs: (chapterId: string, orderedIds: string[]) => Promise<void>;
   onAddCustomChapter: (subjectId: SubjectDefinition['id'], titleBn: string) => Promise<void>;
 }
 
@@ -35,6 +36,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
   onQuickOpenDrive,
   onToggleStar,
   onRequestDelete,
+  onReorderChapterPdfs,
   onAddCustomChapter
 }) => {
   const { prefs, updatePrefs } = useTheme();
@@ -45,12 +47,24 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
   const [addingChapter, setAddingChapter] = useState(false);
   const [newChapterTitle, setNewChapterTitle] = useState('');
 
+  // Touch long-press + desktop drag reorder state
+  const [dragState, setDragState] = useState<{
+    chapterId: string;
+    draggingId: string;
+    overId: string | null;
+  } | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number>(0);
+
   const docsByChapter = useMemo(() => {
     const map: Record<string, PdfDocumentMeta[]> = {};
     for (const d of docs) {
       if (activeTag !== 'all' && d.tag !== activeTag) continue;
       if (!map[d.chapterId]) map[d.chapterId] = [];
       map[d.chapterId].push(d);
+    }
+    for (const key of Object.keys(map)) {
+      map[key].sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt);
     }
     return map;
   }, [docs, activeTag]);
@@ -73,6 +87,80 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
   const toggleCollapse = (chapterId: string) => {
     triggerHaptic('tick');
     setCollapsedIds((prev) => ({ ...prev, [chapterId]: !prev[chapterId] }));
+  };
+
+  const commitReorder = async (chapterId: string, sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const list = docsByChapter[chapterId] || [];
+    const ids = list.map((d) => d.id);
+    const fromIdx = ids.indexOf(sourceId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+
+    const nextIds = [...ids];
+    const [moved] = nextIds.splice(fromIdx, 1);
+    nextIds.splice(toIdx, 0, moved);
+    triggerHaptic('confirm');
+    await onReorderChapterPdfs(chapterId, nextIds);
+  };
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleTouchStartRow = (
+    chapterId: string,
+    docId: string,
+    e: React.TouchEvent<HTMLDivElement>
+  ) => {
+    if (activeTag !== 'all') return; // Reorder only when viewing full chapter list
+    const list = docsByChapter[chapterId] || [];
+    if (list.length < 2) return;
+
+    touchStartYRef.current = e.touches[0]?.clientY || 0;
+    clearLongPress();
+    longPressTimerRef.current = window.setTimeout(() => {
+      triggerHaptic('long-press');
+      setDragState({ chapterId, draggingId: docId, overId: docId });
+    }, 260);
+  };
+
+  const handleTouchMoveRow = (e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+
+    if (!dragState) {
+      // Cancel long-press if user is just scrolling normally
+      if (Math.abs(touch.clientY - touchStartYRef.current) > 12) {
+        clearLongPress();
+      }
+      return;
+    }
+
+    // Active drag: find which sibling PDF row is under the finger
+    const el = document.elementFromPoint(touch.clientX, touch.clientY);
+    const rowEl = el?.closest('[data-pdf-id]') as HTMLElement | null;
+    const targetId = rowEl?.getAttribute('data-pdf-id');
+    if (targetId && targetId !== dragState.overId) {
+      const list = docsByChapter[dragState.chapterId] || [];
+      if (list.some((d) => d.id === targetId)) {
+        triggerHaptic('tick');
+        setDragState((prev) => (prev ? { ...prev, overId: targetId } : null));
+      }
+    }
+  };
+
+  const handleTouchEndRow = async () => {
+    clearLongPress();
+    if (!dragState) return;
+    const { chapterId, draggingId, overId } = dragState;
+    setDragState(null);
+    if (overId && overId !== draggingId) {
+      await commitReorder(chapterId, draggingId, overId);
+    }
   };
 
   const handleCreateChapter = async (e: React.FormEvent) => {
@@ -213,7 +301,9 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
       ) : (
         visibleChapters.map((chapter) => {
           const items = docsByChapter[chapter.id] || [];
-          const isExpanded = collapsedIds[chapter.id] === undefined ? items.length > 0 : !collapsedIds[chapter.id];
+          const isExpanded =
+            collapsedIds[chapter.id] === undefined ? items.length > 0 : !collapsedIds[chapter.id];
+          const canReorder = activeTag === 'all' && items.length > 1;
 
           return (
             <section key={chapter.id} className="chapter-section">
@@ -274,18 +364,65 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
               {isExpanded ? (
                 <div className="chapter-body">
                   {items.length > 0 ? (
-                    <div className="connected-group">
-                      {items.map((doc) => (
-                        <PdfListItem
-                          key={doc.id}
-                          doc={doc}
-                          onSelect={onSelectPdf}
-                          onQuickOpenDrive={onQuickOpenDrive}
-                          onToggleStar={onToggleStar}
-                          onRequestDelete={onRequestDelete}
-                        />
-                      ))}
-                    </div>
+                    <>
+                      <div className="connected-group">
+                        {items.map((doc, idx) => (
+                          <PdfListItem
+                            key={doc.id}
+                            doc={doc}
+                            serialNumber={idx + 1}
+                            draggableRow={canReorder}
+                            isDragging={dragState?.draggingId === doc.id}
+                            isDragTarget={
+                              dragState?.chapterId === chapter.id &&
+                              dragState?.overId === doc.id &&
+                              dragState?.draggingId !== doc.id
+                            }
+                            onDragStartRow={() =>
+                              setDragState({
+                                chapterId: chapter.id,
+                                draggingId: doc.id,
+                                overId: doc.id
+                              })
+                            }
+                            onDragOverRow={() => {
+                              if (dragState && dragState.chapterId === chapter.id) {
+                                setDragState((prev) =>
+                                  prev ? { ...prev, overId: doc.id } : null
+                                );
+                              }
+                            }}
+                            onDragEndRow={async () => {
+                              if (
+                                dragState &&
+                                dragState.chapterId === chapter.id &&
+                                dragState.overId &&
+                                dragState.overId !== dragState.draggingId
+                              ) {
+                                await commitReorder(
+                                  chapter.id,
+                                  dragState.draggingId,
+                                  dragState.overId
+                                );
+                              }
+                              setDragState(null);
+                            }}
+                            onTouchStartRow={(e) => handleTouchStartRow(chapter.id, doc.id, e)}
+                            onTouchMoveRow={handleTouchMoveRow}
+                            onTouchEndRow={handleTouchEndRow}
+                            onSelect={onSelectPdf}
+                            onQuickOpenDrive={onQuickOpenDrive}
+                            onToggleStar={onToggleStar}
+                            onRequestDelete={onRequestDelete}
+                          />
+                        ))}
+                      </div>
+                      {canReorder ? (
+                        <div className="type-caption" style={{ padding: '6px 10px 2px', fontSize: '0.72rem' }}>
+                          টিপস: যেকোনো পিডিএফ-এ আঙ্গুল দিয়ে চেপে ধরে উপরে-নিচে সরিয়ে সিরিয়াল বদলাতে পারবেন
+                        </div>
+                      ) : null}
+                    </>
                   ) : (
                     <div className="chapter-empty-row">
                       <span>এই অধ্যায়ে এখনো কোনো পিডিএফ যোগ করা হয়নি</span>
@@ -306,8 +443,8 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
         })
       )}
 
-      {/* Add Custom Chapter Section */}
-      <div style={{ marginTop: 18 }}>
+      {/* Add Custom Chapter Section — cleanly spaced well above the FAB */}
+      <div style={{ marginTop: 22, paddingBottom: 16 }}>
         {addingChapter ? (
           <form onSubmit={handleCreateChapter} className="hero-surface" style={{ marginBottom: 0 }}>
             <div className="field-group">

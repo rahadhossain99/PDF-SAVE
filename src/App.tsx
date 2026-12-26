@@ -19,19 +19,21 @@ import {
   requestPersistentStorage,
   saveCustomChapter,
   savePdfDocument,
-  updatePdfMetadata
+  updatePdfMetadata,
+  updatePdfSortOrders
 } from './db/indexedDb';
 import {
   downloadPdfToDevice,
   openPdfInGoogleDriveOrExternalApp,
   openPdfInNewTab
 } from './services/externalOpenService';
+import { isRunningInAndroidApk } from './services/nativeBridge';
 import {
   isRunningStandalonePwa,
   promptPwaInstall,
   subscribeInstallAvailability
 } from './services/pwaService';
-import { formatBengaliOrdinalChapter } from './utils/bengali';
+import { formatBengaliOrdinalChapter, toBengaliDigits } from './utils/bengali';
 import { useTheme } from './theme/ThemeProvider';
 import { FloatingNavBar } from './components/m3e/FloatingNavBar';
 import { LoadingIndicator } from './components/m3e/LoadingIndicator';
@@ -171,27 +173,64 @@ export const App: React.FC = () => {
     setUploadOpen(true);
   };
 
-  const handleSavePdf = async (
-    metaInput: Omit<PdfDocumentMeta, 'id' | 'createdAt' | 'updatedAt' | 'sortOrder'>,
-    file: File
+  const handleSavePdfsBatch = async (
+    items: Array<{
+      meta: Omit<PdfDocumentMeta, 'id' | 'createdAt' | 'updatedAt' | 'sortOrder'>;
+      file: File;
+    }>,
+    onProgress: (ratio: number) => void
   ) => {
-    const now = Date.now();
-    const chapterDocs = docs.filter(
-      (d) => d.subjectId === metaInput.subjectId && d.chapterId === metaInput.chapterId
+    if (items.length === 0) return;
+    const first = items[0].meta;
+    const existingChapterDocs = docs.filter(
+      (d) => d.subjectId === first.subjectId && d.chapterId === first.chapterId
     );
-    const meta: PdfDocumentMeta = {
-      ...metaInput,
-      id: `pdf_${now}_${Math.random().toString(36).slice(2, 8)}`,
-      createdAt: now,
-      updatedAt: now,
-      sortOrder: chapterDocs.length + 1
-    };
+    const maxSort = existingChapterDocs.reduce((m, d) => Math.max(m, d.sortOrder || 0), 0);
 
-    await savePdfDocument(meta, file);
+    for (let i = 0; i < items.length; i++) {
+      const now = Date.now() + i;
+      const entry = items[i];
+      const meta: PdfDocumentMeta = {
+        ...entry.meta,
+        id: `pdf_${now}_${Math.random().toString(36).slice(2, 8)}`,
+        createdAt: now,
+        updatedAt: now,
+        sortOrder: maxSort + i + 1
+      };
+      await savePdfDocument(meta, entry.file);
+      onProgress((i + 1) / items.length);
+    }
+
     await refreshData();
     setActiveTab('library');
-    setSelectedSubject(meta.subjectId);
-    notify(`"${meta.title}" অ্যাপের লোকাল স্টোরেজে সুরক্ষিতভাবে সেভ হয়েছে।`, 'success');
+    setSelectedSubject(first.subjectId);
+    notify(
+      items.length === 1
+        ? `"${items[0].meta.title}" সফলভাবে সেভ হয়েছে।`
+        : `${toBengaliDigits(items.length)}টি পিডিএফ সিরিয়াল অনুযায়ী সেভ হয়েছে।`,
+      'success'
+    );
+  };
+
+  const handleReorderChapterPdfs = async (chapterId: string, orderedIds: string[]) => {
+    const byId = new Map(docs.map((d) => [d.id, d]));
+    const updatedList: PdfDocumentMeta[] = [];
+
+    orderedIds.forEach((id, index) => {
+      const existing = byId.get(id);
+      if (existing && existing.chapterId === chapterId) {
+        updatedList.push({
+          ...existing,
+          sortOrder: index + 1,
+          updatedAt: Date.now()
+        });
+      }
+    });
+
+    if (updatedList.length === 0) return;
+    await updatePdfSortOrders(updatedList);
+    await refreshData();
+    notify('পিডিএফ-এর সিরিয়াল আপডেট করা হয়েছে।', 'success');
   };
 
   const recordOpen = async (doc: PdfDocumentMeta) => {
@@ -218,6 +257,12 @@ export const App: React.FC = () => {
   };
 
   const handleOpenInApp = async (doc: PdfDocumentMeta) => {
+    // Inside Android APK, open via native FileProvider Intent directly so there is zero WebView iframe issue!
+    if (isRunningInAndroidApk()) {
+      setActivePdfModal(null);
+      await handleOpenInDriveOrExternal(doc, false);
+      return;
+    }
     await recordOpen(doc);
     setActivePdfModal(null);
     setInAppViewerDoc(doc);
@@ -319,6 +364,8 @@ export const App: React.FC = () => {
     [docs, selectedSubject]
   );
 
+  const showInstallUi = canInstallPwa && !isRunningStandalonePwa() && !isRunningInAndroidApk();
+
   return (
     <div className="app-shell">
       <FloatingNavBar
@@ -343,7 +390,7 @@ export const App: React.FC = () => {
             </div>
 
             <div className="topbar-actions">
-              {canInstallPwa && !isRunningStandalonePwa() ? (
+              {showInstallUi ? (
                 <SpringButton variant="tonal" compact onClick={handleInstallPwa}>
                   <IconInstallApp size={16} />
                   <span>ইনস্টল</span>
@@ -375,7 +422,7 @@ export const App: React.FC = () => {
           ) : null}
         </header>
 
-        {canInstallPwa && !installBannerDismissed && !isRunningStandalonePwa() ? (
+        {showInstallUi && !installBannerDismissed ? (
           <div className="pwa-install-bar">
             <div style={{ minWidth: 0 }}>
               <div className="type-title-md">ফোনে অ্যাপ হিসেবে ইনস্টল করুন</div>
@@ -420,6 +467,7 @@ export const App: React.FC = () => {
               onQuickOpenDrive={(doc) => handleOpenInDriveOrExternal(doc, false)}
               onToggleStar={handleToggleStar}
               onRequestDelete={setPendingDeleteDoc}
+              onReorderChapterPdfs={handleReorderChapterPdfs}
               onAddCustomChapter={handleAddCustomChapter}
             />
           ) : null
@@ -444,7 +492,7 @@ export const App: React.FC = () => {
         ) : (
           <SettingsView
             stats={storageStats}
-            canInstallPwa={canInstallPwa}
+            canInstallPwa={showInstallUi}
             onInstallPwa={handleInstallPwa}
             onClearAllData={handleClearAllData}
             onNotify={notify}
@@ -462,12 +510,11 @@ export const App: React.FC = () => {
             openUploadFor();
           }}
         >
-          <IconUploadPdf size={21} />
+          <IconUploadPdf size={20} />
           <span>পিডিএফ যোগ করুন</span>
         </button>
       ) : null}
 
-      {/* PDF-Only Upload Sheet */}
       <UploadPdfSheet
         open={uploadOpen}
         initialSubjectId={uploadTargetSubject}
@@ -475,10 +522,9 @@ export const App: React.FC = () => {
         chaptersBySubject={chaptersBySubject}
         existingDocs={docs}
         onClose={() => setUploadOpen(false)}
-        onSavePdf={handleSavePdf}
+        onSavePdfsBatch={handleSavePdfsBatch}
       />
 
-      {/* PDF Detail & Google Drive / External App Action Sheet */}
       <PdfActionModal
         doc={activePdfModal}
         chaptersBySubject={chaptersBySubject}
@@ -493,7 +539,6 @@ export const App: React.FC = () => {
         onDeleteDoc={handleDeleteDoc}
       />
 
-      {/* Quick Remove Confirmation Sheet (1-tap Remove -> 1-tap Confirm) */}
       <ExpressiveSheet
         open={Boolean(pendingDeleteDoc)}
         title="পিডিএফ রিমুভ করবেন?"
@@ -528,7 +573,6 @@ export const App: React.FC = () => {
         </div>
       </ExpressiveSheet>
 
-      {/* Fullscreen In-App PDF Viewer */}
       <InAppPdfViewer
         doc={inAppViewerDoc}
         onClose={() => setInAppViewerDoc(null)}
@@ -536,7 +580,6 @@ export const App: React.FC = () => {
         onDownload={handleDownload}
       />
 
-      {/* Toast Notifications */}
       <div className="toast-stack" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast-pill ${t.tone}`}>

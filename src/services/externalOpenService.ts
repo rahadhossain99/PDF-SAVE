@@ -1,16 +1,18 @@
 import { PdfDocumentMeta } from '../types';
 import { getPdfBlob } from '../db/indexedDb';
 import { sanitizePdfFileName } from '../utils/bengali';
+import {
+  isRunningInAndroidApk,
+  openPdfNativelyInAndroid,
+  openUrlNativelyInAndroid
+} from './nativeBridge';
 
 export interface ExternalOpenOutcome {
   ok: boolean;
-  method: 'drive-url' | 'web-share-file' | 'blob-tab' | 'download';
+  method: 'android-native' | 'drive-url' | 'web-share-file' | 'blob-tab' | 'download';
   messageBn: string;
 }
 
-/**
- * Normalizes a Google Drive link so it opens directly in Drive viewer/app.
- */
 export function normalizeGoogleDriveUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -20,42 +22,39 @@ export function normalizeGoogleDriveUrl(raw: string): string {
   return trimmed;
 }
 
-/**
- * Checks if the current browser supports sharing a real PDF File directly to
- * Google Drive PDF Viewer or any other installed Android/iOS PDF app via Web Share API Level 2.
- */
-export function canSharePdfFilesNatively(): boolean {
-  if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function') {
-    return false;
-  }
-  try {
-    const probe = new File(['%PDF-1.4'], 'test.pdf', { type: 'application/pdf' });
-    return navigator.canShare({ files: [probe] });
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Opens a saved PDF in Google Drive or any external PDF reader app on the device.
- * Priority:
- * 1. If the user attached a Google Drive URL and prefers Drive URL, open it directly (triggers Google Drive app on Android).
- * 2. Otherwise use Web Share API Level 2 (`navigator.share({ files })`) which opens the native OS chooser
- *    where the user picks Google Drive PDF Viewer, Adobe Acrobat, or any PDF app!
- * 3. Fallback on desktop/unsupported browsers: open direct Blob URL in a new tab or download.
- */
 export async function openPdfInGoogleDriveOrExternalApp(
   doc: PdfDocumentMeta,
   preferDriveLink = false
 ): Promise<ExternalOpenOutcome> {
   if (preferDriveLink && doc.driveUrl.trim()) {
     const url = normalizeGoogleDriveUrl(doc.driveUrl);
+    if (isRunningInAndroidApk() && openUrlNativelyInAndroid(url)) {
+      return {
+        ok: true,
+        method: 'drive-url',
+        messageBn: 'গুগল ড্রাইভ অ্যাপে ওপেন করা হয়েছে।'
+      };
+    }
     window.open(url, '_blank', 'noopener,noreferrer');
     return {
       ok: true,
       method: 'drive-url',
       messageBn: 'গুগল ড্রাইভ লিংক ওপেন করা হয়েছে।'
     };
+  }
+
+  const safeName = sanitizePdfFileName(doc.title || doc.fileName);
+
+  // Priority 1: Native Android APK FileProvider + Intent.ACTION_VIEW -> instant Google Drive / PDF app open!
+  if (isRunningInAndroidApk()) {
+    const opened = await openPdfNativelyInAndroid(doc.id, safeName, () => getPdfBlob(doc.id));
+    if (opened) {
+      return {
+        ok: true,
+        method: 'android-native',
+        messageBn: 'পিডিএফ অ্যাপে (Google Drive / PDF Reader) ওপেন করা হয়েছে।'
+      };
+    }
   }
 
   const blob = await getPdfBlob(doc.id);
@@ -75,10 +74,9 @@ export async function openPdfInGoogleDriveOrExternalApp(
     };
   }
 
-  const safeName = sanitizePdfFileName(doc.title || doc.fileName);
   const pdfFile = new File([blob], safeName, { type: 'application/pdf' });
 
-  // Best mobile Android/PWA path: Native OS App Chooser -> Google Drive PDF Viewer / Other PDF Apps
+  // Priority 2: Web Share API Level 2 (PWA / Mobile Chrome)
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
       if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [pdfFile] })) {
@@ -104,7 +102,7 @@ export async function openPdfInGoogleDriveOrExternalApp(
     }
   }
 
-  // Fallback 1: Open native browser PDF tab (on Android Chrome, browser opens PDF directly in Drive PDF Viewer)
+  // Fallback 1: Direct Blob URL tab
   const blobUrl = URL.createObjectURL(blob);
   const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer');
   if (opened) {
@@ -116,7 +114,7 @@ export async function openPdfInGoogleDriveOrExternalApp(
     };
   }
 
-  // Fallback 2: Trigger download so Android opens it with Drive PDF Viewer
+  // Fallback 2: Download
   const a = document.createElement('a');
   a.href = blobUrl;
   a.download = safeName;
@@ -133,6 +131,10 @@ export async function openPdfInGoogleDriveOrExternalApp(
 }
 
 export async function openPdfInNewTab(doc: PdfDocumentMeta): Promise<boolean> {
+  if (isRunningInAndroidApk()) {
+    const safeName = sanitizePdfFileName(doc.title || doc.fileName);
+    return openPdfNativelyInAndroid(doc.id, safeName, () => getPdfBlob(doc.id));
+  }
   const blob = await getPdfBlob(doc.id);
   if (!blob) return false;
   const blobUrl = URL.createObjectURL(blob);

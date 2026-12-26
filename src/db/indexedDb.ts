@@ -1,4 +1,8 @@
 import { CustomChapterRecord, PdfDocumentMeta, SubjectId } from '../types';
+import {
+  deletePdfNativelyInAndroid,
+  syncPdfBufferToAndroidNative
+} from '../services/nativeBridge';
 
 const DB_NAME = 'oddhay_hsc_pdf_vault_v1';
 const DB_VERSION = 1;
@@ -60,16 +64,13 @@ function mirrorMetadataToLocalStorage(docs: PdfDocumentMeta[]): void {
   }
 }
 
-/**
- * Copies the uploaded PDF bytes into an independent ArrayBuffer inside persistent IndexedDB
- * so even if the user deletes the original file from their phone's Downloads/Files folder,
- * the PDF remains 100% readable offline inside the app.
- */
 export async function savePdfDocument(meta: PdfDocumentMeta, fileBlob: Blob): Promise<void> {
   await requestPersistentStorage();
   const rawBuffer = await fileBlob.arrayBuffer();
-  // Create a clean detached copy of the bytes
   const standaloneCopy = rawBuffer.slice(0);
+
+  // If running inside Android APK, also mirror to native filesDir/pdfs/<id>.pdf
+  syncPdfBufferToAndroidNative(meta.id, standaloneCopy);
 
   const db = await openDatabase();
   await new Promise<void>((resolve, reject) => {
@@ -101,7 +102,29 @@ export async function updatePdfMetadata(meta: PdfDocumentMeta): Promise<void> {
   mirrorMetadataToLocalStorage(all);
 }
 
+/**
+ * Batch updates sortOrder for reordered PDFs within a chapter atomically.
+ */
+export async function updatePdfSortOrders(updates: PdfDocumentMeta[]): Promise<void> {
+  if (updates.length === 0) return;
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([STORE_META], 'readwrite');
+    const store = tx.objectStore(STORE_META);
+    for (const item of updates) {
+      store.put(item);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Failed to reorder PDFs'));
+  });
+
+  const all = await getAllPdfMetadata();
+  mirrorMetadataToLocalStorage(all);
+}
+
 export async function deletePdfDocument(id: string): Promise<void> {
+  deletePdfNativelyInAndroid(id);
+
   const db = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([STORE_META, STORE_BLOBS], 'readwrite');
@@ -218,6 +241,11 @@ export async function requestPersistentStorage(): Promise<boolean> {
 }
 
 export async function clearAllVaultData(): Promise<void> {
+  const existing = await getAllPdfMetadata();
+  for (const d of existing) {
+    deletePdfNativelyInAndroid(d.id);
+  }
+
   const db = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([STORE_META, STORE_BLOBS, STORE_CHAPTERS], 'readwrite');

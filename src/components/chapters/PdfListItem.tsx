@@ -13,7 +13,17 @@ import { triggerHaptic } from '../../physics/haptics';
 
 interface PdfListItemProps {
   doc: PdfDocumentMeta;
+  serialNumber?: number;
   subtitlePrefix?: string;
+  isDragging?: boolean;
+  isDragTarget?: boolean;
+  draggableRow?: boolean;
+  onDragStartRow?: () => void;
+  onDragOverRow?: () => void;
+  onDragEndRow?: () => void;
+  onTouchStartRow?: (e: React.TouchEvent<HTMLDivElement>) => void;
+  onTouchMoveRow?: (e: React.TouchEvent<HTMLDivElement>) => void;
+  onTouchEndRow?: () => void;
   onSelect: (doc: PdfDocumentMeta) => void;
   onQuickOpenDrive: (doc: PdfDocumentMeta) => void;
   onToggleStar: (doc: PdfDocumentMeta) => void;
@@ -22,7 +32,17 @@ interface PdfListItemProps {
 
 export const PdfListItem: React.FC<PdfListItemProps> = ({
   doc,
+  serialNumber,
   subtitlePrefix,
+  isDragging = false,
+  isDragTarget = false,
+  draggableRow = false,
+  onDragStartRow,
+  onDragOverRow,
+  onDragEndRow,
+  onTouchStartRow,
+  onTouchMoveRow,
+  onTouchEndRow,
   onSelect,
   onQuickOpenDrive,
   onToggleStar,
@@ -32,10 +52,30 @@ export const PdfListItem: React.FC<PdfListItemProps> = ({
 
   return (
     <div
-      className="connected-item"
+      data-pdf-id={doc.id}
+      className={`connected-item ${isDragging ? 'drag-row-active' : ''} ${
+        isDragTarget ? 'drag-row-target' : ''
+      }`}
       role="button"
       tabIndex={0}
+      draggable={draggableRow}
+      onDragStart={(e) => {
+        if (!draggableRow) return;
+        e.dataTransfer.effectAllowed = 'move';
+        onDragStartRow?.();
+      }}
+      onDragOver={(e) => {
+        if (!draggableRow) return;
+        e.preventDefault();
+        onDragOverRow?.();
+      }}
+      onDragEnd={() => onDragEndRow?.()}
+      onTouchStart={onTouchStartRow}
+      onTouchMove={onTouchMoveRow}
+      onTouchEnd={onTouchEndRow}
+      onTouchCancel={onTouchEndRow}
       onClick={() => {
+        if (isDragging) return;
         triggerHaptic('tap');
         onSelect(doc);
       }}
@@ -46,6 +86,12 @@ export const PdfListItem: React.FC<PdfListItemProps> = ({
         }
       }}
     >
+      {typeof serialNumber === 'number' ? (
+        <span className="pdf-serial-badge tnum" title="ট্যাপ করে ধরে উপরে-নিচে সরান">
+          {toBengaliDigits(serialNumber)}
+        </span>
+      ) : null}
+
       <div className="pdf-icon-box">
         <IconPdfFile size={20} />
         {doc.isRead ? (
