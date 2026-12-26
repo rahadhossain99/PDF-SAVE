@@ -73,7 +73,7 @@ class PdfNativeBridge(private val activity: Activity) {
     }
 
     /**
-     * Launches our built-in native PdfViewerActivity (pinch-to-zoom, double-tap zoom, swipe pages).
+     * Launches our continuous-scroll native Kotlin PdfViewerActivity.
      */
     @JavascriptInterface
     fun openPdfInAppReader(id: String, title: String): Boolean {
@@ -233,6 +233,15 @@ class PdfNativeBridge(private val activity: Activity) {
 
     @JavascriptInterface
     fun setStatusBarTheme(isDark: Boolean) {
+        setStatusBarThemeWithSurface(isDark, if (isDark) "#0D1415" else "#F1FAFB")
+    }
+
+    @JavascriptInterface
+    fun setStatusBarThemeWithSurface(isDark: Boolean, surfaceHex: String) {
+        if (activity is MainActivity) {
+            activity.applyThemeSurface(isDark, surfaceHex)
+            return
+        }
         activity.runOnUiThread {
             val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
             controller.isAppearanceLightStatusBars = !isDark

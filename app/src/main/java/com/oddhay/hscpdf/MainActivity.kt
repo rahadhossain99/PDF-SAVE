@@ -27,7 +27,11 @@ import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var webView: WebView
+    lateinit var rootContainer: FrameLayout
+        private set
+    lateinit var webView: WebView
+        private set
+
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
     private val multiPdfPickerLauncher = registerForActivityResult(
@@ -62,14 +66,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        // Crisp dark status bar icons on Light-first UI
+        val initialSurface = Color.parseColor("#F1FAFB")
+
         val insetsController = WindowInsetsControllerCompat(window, window.decorView)
         insetsController.isAppearanceLightStatusBars = true
         insetsController.isAppearanceLightNavigationBars = true
 
-        // Wrap WebView in FrameLayout so systemBars padding cleanly prevents status bar overlap!
-        val rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F1FAFB"))
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(initialSurface)
         }
 
         webView = WebView(this).apply {
@@ -77,13 +81,14 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#F1FAFB"))
+            setBackgroundColor(initialSurface)
             overScrollMode = View.OVER_SCROLL_NEVER
         }
 
         rootContainer.addView(webView)
         setContentView(rootContainer)
 
+        // Apply system bar padding ONLY here; web app disables duplicate safe-area-inset inside APK.
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -114,6 +119,15 @@ class MainActivity : ComponentActivity() {
                 request: WebResourceRequest
             ): WebResourceResponse? {
                 return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                // Tell CSS that native Android already applied system bar insets so zero double-gap occurs.
+                view.evaluateJavascript(
+                    "document.documentElement.classList.add('in-android-apk');",
+                    null
+                )
             }
 
             override fun shouldOverrideUrlLoading(
@@ -173,6 +187,30 @@ class MainActivity : ComponentActivity() {
         )
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+    }
+
+    fun applyThemeSurface(isDark: Boolean, surfaceHex: String?) {
+        runOnUiThread {
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
+
+            val fallback = if (isDark) "#0D1415" else "#F1FAFB"
+            val parsedColor = try {
+                val raw = surfaceHex?.trim().orEmpty()
+                if (raw.startsWith("#") && (raw.length == 7 || raw.length == 4)) {
+                    Color.parseColor(raw)
+                } else {
+                    Color.parseColor(fallback)
+                }
+            } catch (_: Exception) {
+                Color.parseColor(fallback)
+            }
+
+            rootContainer.setBackgroundColor(parsedColor)
+            webView.setBackgroundColor(parsedColor)
+            window.decorView.setBackgroundColor(parsedColor)
+        }
     }
 
     override fun onDestroy() {

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <title>অধ্যায় PDF রিডার</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #e9eef0;
+      font-family: 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+      overflow-x: auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    #pages {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 8px 64px;
+      min-height: 100vh;
+    }
+    .pdf-page {
+      position: relative;
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(19, 32, 34, 0.12);
+      border-radius: 2px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .pdf-page canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .page-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #607d8b;
+      font-size: 14px;
+      pointer-events: none;
+    }
+    /* Official PDF.js selectable textLayer aligned pixel-for-pixel above canvas */
+    .textLayer {
+      position: absolute;
+      text-align: initial;
+      inset: 0;
+      overflow: hidden;
+      opacity: 1;
+      line-height: 1;
+      -webkit-text-size-adjust: none;
+      -moz-text-size-adjust: none;
+      text-size-adjust: none;
+      forced-color-adjust: none;
+      transform-origin: 0 0;
+      z-index: 2;
+      user-select: text;
+      -webkit-user-select: text;
+      -webkit-touch-callout: default;
+    }
+    .textLayer span,
+    .textLayer br {
+      color: transparent;
+      position: absolute;
+      white-space: pre;
+      cursor: text;
+      transform-origin: 0% 0%;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .textLayer ::selection {
+      background: rgba(0, 105, 114, 0.28);
+      color: transparent;
+    }
+    .textLayer ::-moz-selection {
+      background: rgba(0, 105, 114, 0.28);
+      color: transparent;
+    }
+    #page-badge {
+      position: fixed;
+      left: 14px;
+      bottom: 16px;
+      z-index: 20;
+      background: rgba(19, 32, 34, 0.84);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 13px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    #status {
+      padding: 48px 20px;
+      text-align: center;
+      color: #3f5255;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <div id="status">পিডিএফ লোড হচ্ছে...</div>
+  <div id="pages"></div>
+  <div id="page-badge" style="display:none;">১ / ১</div>
+
+  <script src="pdf.min.js"></script>
+  <script>
+    (function () {
+      const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+      function toBn(n) {
+        return String(n).replace(/\d/g, function (d) { return BN[Number(d)]; });
+      }
+
+      const pagesEl = document.getElementById('pages');
+      const statusEl = document.getElementById('status');
+      const badgeEl = document.getElementById('page-badge');
+
+      if (!window.pdfjsLib) {
+        statusEl.textContent = 'পিডিএফ ইঞ্জিন লোড করা যায়নি।';
+        return;
+      }
+
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+
+      let pdfDoc = null;
+      let totalPages = 0;
+      let renderedSet = new Set();
+      let renderingSet = new Set();
+      let pageSlots = [];
+      let dpr = Math.min(window.devicePixelRatio || 1, 2.2);
+
+      function computeTargetWidth() {
+        return Math.max(280, Math.min(window.innerWidth - 16, 1080));
+      }
+
+      async function renderPage(pageNum) {
+        if (!pdfDoc || renderedSet.has(pageNum) || renderingSet.has(pageNum)) return;
+        renderingSet.add(pageNum);
+        const slot = pageSlots[pageNum - 1];
+        if (!slot) {
+          renderingSet.delete(pageNum);
+          return;
+        }
+
+        try {
+          const page = await pdfDoc.getPage(pageNum);
+          const targetW = computeTargetWidth();
+          const unscaledVp = page.getViewport({ scale: 1 });
+          const cssScale = targetW / unscaledVp.width;
+          const viewport = page.getViewport({ scale: cssScale });
+
+          slot.style.width = viewport.width + 'px';
+          slot.style.height = viewport.height + 'px';
+          slot.style.setProperty('--scale-factor', String(cssScale));
+
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d', { alpha: false });
+          canvas.width = Math.floor(viewport.width * dpr);
+          canvas.height = Math.floor(viewport.height * dpr);
+          canvas.style.width = viewport.width + 'px';
+          canvas.style.height = viewport.height + 'px';
+
+          const renderTask = page.render({
+            canvasContext: ctx,
+            viewport: viewport,
+            transform: [dpr, 0, 0, dpr, 0, 0]
+          });
+          await renderTask.promise;
+
+          const textLayerDiv = document.createElement('div');
+          textLayerDiv.className = 'textLayer';
+          textLayerDiv.style.width = viewport.width + 'px';
+          textLayerDiv.style.height = viewport.height + 'px';
+
+          const textContent = await page.getTextContent();
+          if (pdfjsLib.renderTextLayer) {
+            const textTask = pdfjsLib.renderTextLayer({
+              textContentSource: textContent,
+              container: textLayerDiv,
+              viewport: viewport,
+              textDivs: []
+            });
+            await textTask.promise;
+          }
+
+          slot.innerHTML = '';
+          slot.appendChild(canvas);
+          slot.appendChild(textLayerDiv);
+          renderedSet.add(pageNum);
+        } catch (err) {
+          // Keep placeholder cleanly if a single page fails
+        } finally {
+          renderingSet.delete(pageNum);
+        }
+      }
+
+      function updateCurrentPageBadge() {
+        if (!pageSlots.length) return;
+        const midY = window.scrollY + window.innerHeight * 0.42;
+        let current = 1;
+        for (let i = 0; i < pageSlots.length; i++) {
+          const el = pageSlots[i];
+          const top = el.offsetTop;
+          const bottom = top + el.offsetHeight;
+          if (midY >= top && midY <= bottom) {
+            current = i + 1;
+            break;
+          }
+          if (top < midY) current = i + 1;
+        }
+        badgeEl.textContent = toBn(current) + ' / ' + toBn(totalPages);
+      }
+
+      let scrollRaf = null;
+      window.addEventListener('scroll', function () {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(function () {
+          scrollRaf = null;
+          updateCurrentPageBadge();
+        });
+      }, { passive: true });
+
+      async function boot() {
+        try {
+          const loadingTask = pdfjsLib.getDocument({
+            url: '/pdf/current.pdf',
+            isEvalSupported: false,
+            disableFontFace: false
+          });
+          pdfDoc = await loadingTask.promise;
+          totalPages = pdfDoc.numPages;
+
+          if (totalPages <= 0) {
+            statusEl.textContent = 'এই পিডিএফ-এ কোনো পৃষ্ঠা পাওয়া যায়নি।';
+            return;
+          }
+
+          // Estimate heights using page 1 aspect ratio for instant layout
+          const p1 = await pdfDoc.getPage(1);
+          const targetW = computeTargetWidth();
+          const vp1 = p1.getViewport({ scale: targetW / p1.getViewport({ scale: 1 }).width });
+
+          statusEl.style.display = 'none';
+          badgeEl.style.display = 'block';
+          badgeEl.textContent = toBn(1) + ' / ' + toBn(totalPages);
+
+          const observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                const n = Number(entry.target.dataset.pageNumber);
+                if (n >= 1 && n <= totalPages) {
+                  renderPage(n);
+                  if (n + 1 <= totalPages) renderPage(n + 1);
+                  if (n - 1 >= 1) renderPage(n - 1);
+                }
+              }
+            });
+          }, {
+            rootMargin: '900px 0px 900px 0px',
+            threshold: 0.01
+          });
+
+          const frag = document.createDocumentFragment();
+          for (let i = 1; i <= totalPages; i++) {
+            const div = document.createElement('div');
+            div.className = 'pdf-page';
+            div.dataset.pageNumber = String(i);
+            div.style.width = vp1.width + 'px';
+            div.style.height = vp1.height + 'px';
+
+            const ph = document.createElement('div');
+            ph.className = 'page-placeholder';
+            ph.textContent = 'পৃষ্ঠা ' + toBn(i);
+            div.appendChild(ph);
+
+            pageSlots.push(div);
+            frag.appendChild(div);
+          }
+          pagesEl.appendChild(frag);
+
+          for (let i = 0; i < pageSlots.length; i++) {
+            observer.observe(pageSlots[i]);
+          }
+
+          // Immediately render first 2 pages
+          renderPage(1);
+          if (totalPages > 1) renderPage(2);
+        } catch (err) {
+          statusEl.textContent = 'পিডিএফ লোড করতে সমস্যা হয়েছে। উপরের Google Drive বাটন ব্যবহার করুন।';
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

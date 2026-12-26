@@ -1,9 +1,9 @@
 # PDF-SAVE
 
-> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-android-apk-v2.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
+> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `oddhay-android-apk-v4.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
 
 ## প্রজেক্ট সারসংক্ষেপ
-- **মোট ফাইল:** 35টি (431.6 KB)
+- **মোট ফাইল:** 38টি (1.77 MB)
 - **ব্রাঞ্চ:** `main`
 - **jsDelivr CDN লিংক:** `https://cdn.jsdelivr.net/gh/rahadhossain99/PDF-SAVE@main/`
 
@@ -28,9 +28,9 @@
 - `app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png` (5.5 KB)
 - `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` (9.4 KB)
 - `app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png` (7.2 KB)
-- `app/src/main/java/com/oddhay/hscpdf/MainActivity.kt` (6.3 KB)
-- `app/src/main/java/com/oddhay/hscpdf/PdfNativeBridge.kt` (8.4 KB)
-- `app/src/main/java/com/oddhay/hscpdf/PdfViewerActivity.kt` (17.0 KB)
+- `app/src/main/java/com/oddhay/hscpdf/MainActivity.kt` (7.7 KB)
+- `app/src/main/java/com/oddhay/hscpdf/PdfNativeBridge.kt` (8.6 KB)
+- `app/src/main/java/com/oddhay/hscpdf/PdfViewerActivity.kt` (8.5 KB)
 - `app/src/main/assets/www/favicon.svg` (1.1 KB)
 - `app/src/main/assets/www/index.html` (1.9 KB)
 - `app/src/main/assets/www/manifest.webmanifest` (1.9 KB)
@@ -39,7 +39,10 @@
 - `app/src/main/assets/www/icons/icon-512.png` (25.7 KB)
 - `app/src/main/assets/www/icons/icon-maskable-512.png` (15.5 KB)
 - `app/src/main/assets/www/icons/icon.svg` (1.1 KB)
-- `app/src/main/assets/www/assets/index-BRMEALU1.js` (123.1 KB)
-- `app/src/main/assets/www/assets/index-KR-BXu5z.css` (23.4 KB)
+- `app/src/main/assets/www/assets/index-CzqjHRlP.css` (23.6 KB)
+- `app/src/main/assets/www/assets/index-D-AOFHtJ.js` (124.7 KB)
 - `app/src/main/assets/www/assets/vendor-cxkclgJA.js` (137.6 KB)
+- `app/src/main/assets/pdfjs/pdf.min.js` (312.5 KB)
+- `app/src/main/assets/pdfjs/pdf.worker.min.js` (1.04 MB)
+- `app/src/main/assets/pdfjs/reader.html` (9.7 KB)
 - `.github/workflows/build-apk.yml` (3.4 KB)
