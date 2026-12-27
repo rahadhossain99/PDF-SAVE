@@ -1,14 +1,14 @@
 # PDF-SAVE
 
-> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `PDF-SAVE-v1.8.0-final.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
+> **Zip2Git** অ্যান্ড্রয়েড অ্যাপের মাধ্যমে `PDF-SAVE-v1.8.1.zip` থেকে স্বয়ংক্রিয়ভাবে আপলোড করা হয়েছে।
 
 ## প্রজেক্ট সারসংক্ষেপ
-- **মোট ফাইল:** 97টি (2.16 MB)
+- **মোট ফাইল:** 97টি (2.15 MB)
 - **ব্রাঞ্চ:** `main`
 - **jsDelivr CDN লিংক:** `https://cdn.jsdelivr.net/gh/rahadhossain99/PDF-SAVE@main/`
 
 ## ফাইল তালিকা
-- `.github/workflows/build-apk.yml` (3.5 KB)
+- `.github/workflows/build-apk.yml` (3.3 KB)
 - `.github/workflows/deploy.yml` (971 B)
 - `.gitignore` (36 B)
 - `README.md` (2.5 KB)
@@ -17,15 +17,15 @@
 - `app/src/main/AndroidManifest.xml` (2.1 KB)
 - `app/src/main/assets/pdfjs/pdf.min.js` (312.5 KB)
 - `app/src/main/assets/pdfjs/pdf.worker.min.js` (1.04 MB)
-- `app/src/main/assets/pdfjs/reader.html` (24.3 KB)
-- `app/src/main/assets/www/assets/GlobalSearchView-B8EYRXAn.js` (7.3 KB)
-- `app/src/main/assets/www/assets/InAppPdfViewer-MW-qFVRq.js` (3.3 KB)
-- `app/src/main/assets/www/assets/PdfActionModal-D4gOvp_B.js` (7.8 KB)
-- `app/src/main/assets/www/assets/SavedAndRecentView-B-3rwow0.js` (3.0 KB)
-- `app/src/main/assets/www/assets/SettingsView-DYIENXWC.js` (11.8 KB)
-- `app/src/main/assets/www/assets/UploadPdfSheet-Cn5HxaYi.js` (11.1 KB)
-- `app/src/main/assets/www/assets/index-Djghnl6w.js` (95.0 KB)
-- `app/src/main/assets/www/assets/index-imJACIes.css` (23.7 KB)
+- `app/src/main/assets/pdfjs/reader.html` (13.9 KB)
+- `app/src/main/assets/www/assets/GlobalSearchView-DFlEn2We.js` (7.3 KB)
+- `app/src/main/assets/www/assets/InAppPdfViewer-Cz0WxFoO.js` (3.3 KB)
+- `app/src/main/assets/www/assets/PdfActionModal-DwAa-adS.js` (9.8 KB)
+- `app/src/main/assets/www/assets/SavedAndRecentView-CSQ8SvM-.js` (3.0 KB)
+- `app/src/main/assets/www/assets/SettingsView-qjcSu-zS.js` (11.8 KB)
+- `app/src/main/assets/www/assets/UploadPdfSheet-Dgg8BVX_.js` (11.1 KB)
+- `app/src/main/assets/www/assets/index-BqK6xQrM.css` (23.6 KB)
+- `app/src/main/assets/www/assets/index-_A27w7ld.js` (95.1 KB)
 - `app/src/main/assets/www/assets/vendor-cxkclgJA.js` (137.6 KB)
 - `app/src/main/assets/www/favicon.svg` (1.1 KB)
 - `app/src/main/assets/www/icons/icon-192.png` (9.5 KB)
@@ -70,13 +70,13 @@
 - `src/components/chapters/ChapterAccordionList.tsx` (20.1 KB)
 - `src/components/chapters/PdfListItem.tsx` (6.4 KB)
 - `src/components/icons/Icons.tsx` (9.4 KB)
-- `src/components/m3e/ExpressiveSheet.tsx` (2.3 KB)
+- `src/components/m3e/ExpressiveSheet.tsx` (2.6 KB)
 - `src/components/m3e/FloatingNavBar.tsx` (3.7 KB)
 - `src/components/m3e/LoadingIndicator.tsx` (1.5 KB)
 - `src/components/m3e/SpringButton.tsx` (2.1 KB)
 - `src/components/m3e/WavyProgress.tsx` (2.2 KB)
 - `src/components/reader/InAppPdfViewer.tsx` (5.9 KB)
-- `src/components/reader/PdfActionModal.tsx` (14.8 KB)
+- `src/components/reader/PdfActionModal.tsx` (18.7 KB)
 - `src/components/search/GlobalSearchView.tsx` (10.9 KB)
 - `src/components/settings/SettingsView.tsx` (15.5 KB)
 - `src/components/subjects/SubjectOverviewGrid.tsx` (6.1 KB)

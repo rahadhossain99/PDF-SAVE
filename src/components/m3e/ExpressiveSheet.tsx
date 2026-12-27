@@ -6,6 +6,8 @@ interface ExpressiveSheetProps {
   open: boolean;
   title: string;
   subtitle?: string;
+  headerTitleNode?: React.ReactNode;
+  headerAction?: React.ReactNode;
   dismissible?: boolean;
   onClose: () => void;
   children: React.ReactNode;
@@ -18,6 +20,8 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
   open,
   title,
   subtitle,
+  headerTitleNode,
+  headerAction,
   dismissible = true,
   onClose,
   children
@@ -62,23 +66,26 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
           <div className="sheet-handle" />
         </div>
         <div className="sheet-header">
-          <div style={{ minWidth: 0 }}>
-            <h2 className="type-title-lg">{title}</h2>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            {headerTitleNode ? headerTitleNode : <h2 className="type-title-lg">{title}</h2>}
             {subtitle ? <div className="type-caption">{subtitle}</div> : null}
           </div>
-          <button
-            type="button"
-            className="icon-btn ghost"
-            aria-label="বন্ধ করুন"
-            disabled={!dismissible}
-            onClick={() => {
-              if (!dismissible) return;
-              triggerHaptic('tick');
-              onClose();
-            }}
-          >
-            <IconClose size={20} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {headerAction}
+            <button
+              type="button"
+              className="icon-btn ghost"
+              aria-label="বন্ধ করুন"
+              disabled={!dismissible}
+              onClick={() => {
+                if (!dismissible) return;
+                triggerHaptic('tick');
+                onClose();
+              }}
+            >
+              <IconClose size={20} />
+            </button>
+          </div>
         </div>
         <div className="sheet-body">{children}</div>
       </div>

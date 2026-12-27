@@ -16,15 +16,15 @@
       font-family: 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
       overflow-x: auto;
       overflow-y: auto;
-      user-select: text;
-      -webkit-user-select: text;
+      user-select: none;
+      -webkit-user-select: none;
     }
     #pages {
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 6px;
-      padding: 10px 8px 64px;
+      padding: 10px 8px 44px;
       min-height: 100vh;
     }
     .pdf-page-wrap {
@@ -76,45 +76,6 @@
       text-align: center;
       font-variant-numeric: tabular-nums;
       letter-spacing: 0.02em;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    /* Selectable textLayer overlaid pixel-for-pixel on top of native PDFium page (loaded on demand) */
-    .textLayer {
-      position: absolute;
-      text-align: initial;
-      inset: 0;
-      overflow: hidden;
-      opacity: 1;
-      line-height: 1;
-      -webkit-text-size-adjust: none;
-      text-size-adjust: none;
-      forced-color-adjust: none;
-      transform-origin: 0 0;
-      z-index: 3;
-      pointer-events: auto;
-      user-select: text;
-      -webkit-user-select: text;
-      -webkit-touch-callout: default;
-    }
-    .textLayer :is(span, br) {
-      color: transparent;
-      position: absolute;
-      white-space: pre;
-      cursor: text;
-      transform-origin: 0% 0%;
-      user-select: text;
-      -webkit-user-select: text;
-      pointer-events: auto;
-    }
-    .textLayer span.markedContent {
-      top: 0;
-      height: 0;
-    }
-    .textLayer ::selection {
-      background: rgba(0, 105, 114, 0.30);
-      color: transparent;
     }
 
     /* Right-Edge Draggable Fast-Scroll Handle — positioned via GPU translate3d only */
@@ -135,8 +96,6 @@
       align-items: center;
       justify-content: center;
       touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
       will-change: transform;
       transition: opacity 200ms ease, background-color 140ms ease;
       opacity: 0.92;
@@ -170,68 +129,10 @@
       will-change: transform, opacity;
       transition: opacity 130ms ease;
       font-variant-numeric: tabular-nums;
-      user-select: none;
-      -webkit-user-select: none;
       transform: translate3d(0, 22px, 0);
     }
     #fast-scroll-bubble.visible {
       opacity: 1;
-    }
-
-    /* Compact on-demand text-selection toggle so normal scrolling has zero PDF.js overhead */
-    #text-mode-btn {
-      position: fixed;
-      left: 14px;
-      bottom: 16px;
-      z-index: 32;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(255, 255, 255, 0.95);
-      color: #004f56;
-      border: 1px solid rgba(0, 79, 86, 0.16);
-      padding: 8px 13px;
-      border-radius: 999px;
-      font-size: 12.5px;
-      font-weight: 700;
-      box-shadow: 0 3px 10px rgba(19, 32, 34, 0.14);
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: manipulation;
-    }
-    #text-mode-btn.active {
-      background: #006972;
-      color: #ffffff;
-      border-color: #006972;
-    }
-
-    #copy-bar {
-      position: fixed;
-      left: 50%;
-      bottom: 18px;
-      transform: translateX(-50%) translateY(20px);
-      z-index: 40;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: #006972;
-      color: #ffffff;
-      padding: 9px 18px;
-      border-radius: 999px;
-      font-size: 13.5px;
-      font-weight: 700;
-      border: none;
-      box-shadow: 0 6px 16px rgba(0, 79, 86, 0.30);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 160ms ease, transform 160ms ease;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    #copy-bar.visible {
-      opacity: 1;
-      pointer-events: auto;
-      transform: translateX(-50%) translateY(0);
     }
 
     #status {
@@ -254,23 +155,6 @@
   </div>
   <div id="fast-scroll-bubble">১ / ১</div>
 
-  <button id="text-mode-btn" type="button" aria-label="টেক্সট সিলেক্ট মোড চালু করুন">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M4 7V4h16v3"></path>
-      <path d="M9 20h6"></path>
-      <path d="M12 4v16"></path>
-    </svg>
-    <span id="text-mode-label">টেক্সট কপি</span>
-  </button>
-
-  <button id="copy-bar" type="button" aria-label="সিলেক্ট করা লেখা কপি করুন">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-    </svg>
-    <span>কপি করুন</span>
-  </button>
-
   <script>
     (function () {
       const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
@@ -282,9 +166,6 @@
       const statusEl = document.getElementById('status');
       const thumbEl = document.getElementById('fast-scroll-thumb');
       const bubbleEl = document.getElementById('fast-scroll-bubble');
-      const copyBarEl = document.getElementById('copy-bar');
-      const textModeBtn = document.getElementById('text-mode-btn');
-      const textModeLabel = document.getElementById('text-mode-label');
 
       let pageMetas = [];
       let totalPages = 0;
@@ -292,11 +173,6 @@
       let pageWraps = [];
       let pageSlots = [];
       let loadedImgs = new Set();
-      let loadedTextLayers = new Set();
-      let textInFlight = new Set();
-      let pdfTextDoc = null;
-      let textModeEnabled = false;
-      let pdfJsLoading = false;
 
       let cachedMaxScroll = 0;
       let isDraggingThumb = false;
@@ -310,112 +186,6 @@
       function refreshMaxScroll() {
         cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       }
-
-      function getSelectedPdfText() {
-        const sel = window.getSelection ? window.getSelection() : null;
-        return sel ? String(sel.toString() || '').trim() : '';
-      }
-
-      function syncCopyBarVisibility() {
-        if (getSelectedPdfText().length > 0) {
-          copyBarEl.classList.add('visible');
-        } else {
-          copyBarEl.classList.remove('visible');
-        }
-      }
-
-      document.addEventListener('selectionchange', syncCopyBarVisibility);
-
-      copyBarEl.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        const txt = getSelectedPdfText();
-        if (!txt) return;
-        let copied = false;
-        if (window.PdfReaderNative && typeof window.PdfReaderNative.copyToClipboard === 'function') {
-          copied = window.PdfReaderNative.copyToClipboard(txt);
-        }
-        if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(txt).catch(function () {});
-        }
-        if (window.getSelection) {
-          try { window.getSelection().removeAllRanges(); } catch (_) {}
-        }
-        copyBarEl.classList.remove('visible');
-      });
-
-      // On-demand PDF.js loader: zero RAM/CPU/GC overhead unless user activates text-copy mode
-      function enableTextCopyMode() {
-        if (textModeEnabled) {
-          textModeEnabled = false;
-          textModeBtn.classList.remove('active');
-          textModeLabel.textContent = 'টেক্সট কপি';
-          loadedTextLayers.forEach(function (pNum) {
-            const slot = pageSlots[pNum - 1];
-            const txt = slot && slot.querySelector('.textLayer');
-            if (txt) txt.remove();
-          });
-          loadedTextLayers.clear();
-          return;
-        }
-
-        textModeEnabled = true;
-        textModeBtn.classList.add('active');
-
-        if (pdfTextDoc) {
-          textModeLabel.textContent = 'টেক্সট চালু';
-          mountTextAround(detectCurrentPage());
-          return;
-        }
-        if (pdfJsLoading) return;
-        pdfJsLoading = true;
-        textModeLabel.textContent = 'লোড হচ্ছে...';
-
-        function initPdfJsDoc() {
-          if (!window.pdfjsLib) {
-            pdfJsLoading = false;
-            textModeEnabled = false;
-            textModeBtn.classList.remove('active');
-            textModeLabel.textContent = 'টেক্সট কপি';
-            return;
-          }
-          pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
-          pdfjsLib.getDocument({
-            url: '/pdf/current.pdf',
-            isEvalSupported: false,
-            disableFontFace: true
-          }).promise.then(function (doc) {
-            pdfTextDoc = doc;
-            pdfJsLoading = false;
-            if (textModeEnabled) {
-              textModeLabel.textContent = 'টেক্সট চালু';
-              mountTextAround(detectCurrentPage());
-            }
-          }).catch(function () {
-            pdfJsLoading = false;
-            textModeEnabled = false;
-            textModeBtn.classList.remove('active');
-            textModeLabel.textContent = 'টেক্সট কপি';
-          });
-        }
-
-        if (window.pdfjsLib) {
-          initPdfJsDoc();
-        } else {
-          const script = document.createElement('script');
-          script.src = 'pdf.min.js';
-          script.onload = initPdfJsDoc;
-          script.onerror = function () {
-            pdfJsLoading = false;
-            textModeEnabled = false;
-            textModeBtn.classList.remove('active');
-            textModeLabel.textContent = 'টেক্সট কপি';
-          };
-          document.body.appendChild(script);
-        }
-      }
-
-      textModeBtn.addEventListener('click', enableTextCopyMode);
 
       function detectCurrentPage() {
         if (!pageWraps.length) return 1;
@@ -457,80 +227,18 @@
         slot.insertBefore(img, slot.firstChild);
       }
 
-      async function mountTextLayer(pageNum) {
-        if (!textModeEnabled || !pdfTextDoc || loadedTextLayers.has(pageNum) || textInFlight.has(pageNum)) return;
-        if (pageNum < 1 || pageNum > totalPages) return;
-        const slot = pageSlots[pageNum - 1];
-        if (!slot) return;
-
-        textInFlight.add(pageNum);
-        try {
-          const page = await pdfTextDoc.getPage(pageNum);
-          if (!textModeEnabled) return;
-          const targetW = parseFloat(slot.style.width) || computeTargetWidth();
-          const unscaledVp = page.getViewport({ scale: 1 });
-          const viewport = page.getViewport({ scale: targetW / unscaledVp.width });
-
-          const textLayerDiv = document.createElement('div');
-          textLayerDiv.className = 'textLayer';
-          textLayerDiv.style.width = viewport.width + 'px';
-          textLayerDiv.style.height = viewport.height + 'px';
-          textLayerDiv.style.setProperty('--scale-factor', String(viewport.scale));
-
-          const textContent = await page.getTextContent();
-          if (window.pdfjsLib && pdfjsLib.renderTextLayer) {
-            await pdfjsLib.renderTextLayer({
-              textContentSource: textContent,
-              container: textLayerDiv,
-              viewport: viewport,
-              textDivs: []
-            }).promise;
-          }
-          if (textModeEnabled && loadedImgs.has(pageNum) && !slot.querySelector('.textLayer')) {
-            slot.appendChild(textLayerDiv);
-            loadedTextLayers.add(pageNum);
-          }
-        } catch (_) {
-        } finally {
-          textInFlight.delete(pageNum);
-        }
-      }
-
-      function mountTextAround(center) {
-        if (!textModeEnabled || !pdfTextDoc) return;
-        mountTextLayer(center);
-        mountTextLayer(center + 1);
-        mountTextLayer(center - 1);
-      }
-
       function evictFarPages(center) {
         const IMG_RADIUS = 7;
-        const TXT_RADIUS = 2;
-
         loadedImgs.forEach(function (pNum) {
           if (Math.abs(pNum - center) > IMG_RADIUS) {
             const slot = pageSlots[pNum - 1];
             if (slot) {
               const img = slot.querySelector('img.page-img');
               if (img) img.remove();
-              const txt = slot.querySelector('.textLayer');
-              if (txt) txt.remove();
               const ph = slot.querySelector('.page-placeholder');
               if (ph) ph.style.display = 'flex';
             }
             loadedImgs.delete(pNum);
-            loadedTextLayers.delete(pNum);
-          }
-        });
-
-        loadedTextLayers.forEach(function (pNum) {
-          if (Math.abs(pNum - center) > TXT_RADIUS) {
-            const slot = pageSlots[pNum - 1];
-            if (slot) {
-              const txt = slot.querySelector('.textLayer');
-              if (txt) txt.remove();
-            }
-            loadedTextLayers.delete(pNum);
           }
         });
       }
@@ -544,7 +252,6 @@
         mountNativeImage(center + 1);
         mountNativeImage(center - 1);
         mountNativeImage(center + 2);
-        mountTextAround(center);
         evictFarPages(center);
       }
 
@@ -555,7 +262,6 @@
         }, 250);
       }
 
-      // Fast-scroll handle controls (GPU translate3d, zero layout thrash)
       function getThumbTrackBounds() {
         const minTop = 14;
         const maxTop = Math.max(minTop + 1, window.innerHeight - 20 - 46);
@@ -617,7 +323,6 @@
         updateVisibleWindow();
       }
 
-      // Single unified Pointer Events handler (no duplicate touch events)
       thumbEl.addEventListener('pointerdown', function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -660,13 +365,6 @@
           refreshMaxScroll();
           syncThumbToScroll();
         }, 120);
-      });
-
-      window.addEventListener('pagehide', function () {
-        if (pdfTextDoc) {
-          try { pdfTextDoc.destroy(); } catch (_) {}
-          pdfTextDoc = null;
-        }
       });
 
       function boot() {
@@ -715,17 +413,13 @@
           syncThumbToScroll();
           wakeThumb();
 
-          // IntersectionObserver mounts pages continuously during scrolling/flinging
           if ('IntersectionObserver' in window) {
             const io = new IntersectionObserver(function (entries) {
               if (isDraggingThumb) return;
               for (let i = 0; i < entries.length; i++) {
                 if (entries[i].isIntersecting) {
                   const pNum = Number(entries[i].target.dataset.pageNumber);
-                  if (pNum) {
-                    mountNativeImage(pNum);
-                    if (textModeEnabled && pdfTextDoc) mountTextLayer(pNum);
-                  }
+                  if (pNum) mountNativeImage(pNum);
                 }
               }
             }, { rootMargin: '1400px 0px 1400px 0px' });

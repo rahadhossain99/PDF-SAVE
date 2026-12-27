@@ -49,6 +49,8 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
   onDeleteDoc
 }) => {
   const [editing, setEditing] = useState(false);
+  const [inlineEditingTitle, setInlineEditingTitle] = useState(false);
+  const [inlineTitle, setInlineTitle] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState('');
@@ -64,6 +66,8 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
   useEffect(() => {
     if (doc) {
       setEditing(false);
+      setInlineEditingTitle(false);
+      setInlineTitle(doc.title);
       setConfirmDelete(false);
       setBusy(false);
       setTitle(doc.title);
@@ -83,14 +87,35 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
   const chapter = chapterList.find((c) => c.id === doc.chapterId);
   const editChapters = chaptersBySubject[subjectId] || [];
 
+  const handleInlineTitleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const cleaned = inlineTitle.trim();
+    if (!cleaned) return;
+    setBusy(true);
+    try {
+      triggerHaptic('confirm');
+      await onUpdateDoc({
+        ...doc,
+        title: cleaned,
+        updatedAt: Date.now()
+      });
+      setTitle(cleaned);
+      setInlineEditingTitle(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setBusy(true);
     try {
+      const cleaned = title.trim() || doc.title;
       await onUpdateDoc({
         ...doc,
-        title: title.trim() || doc.title,
+        title: cleaned,
         subjectId,
         chapterId,
         tag,
@@ -98,19 +123,89 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
         driveUrl: driveUrl.trim(),
         updatedAt: Date.now()
       });
+      setInlineTitle(cleaned);
       setEditing(false);
     } finally {
       setBusy(false);
     }
   };
 
+  const headerTitleNode =
+    !editing && inlineEditingTitle ? (
+      <form
+        onSubmit={handleInlineTitleSave}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}
+      >
+        <input
+          className="m3e-input"
+          value={inlineTitle}
+          onChange={(e) => setInlineTitle(e.target.value)}
+          placeholder="নতুন শিরোনাম লিখুন"
+          autoFocus
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: 40,
+            minHeight: 40,
+            padding: '6px 12px',
+            fontSize: '0.95rem',
+            fontWeight: 600
+          }}
+        />
+        <button
+          type="submit"
+          disabled={busy}
+          style={{
+            height: 40,
+            padding: '0 14px',
+            borderRadius: 'var(--md-shape-full)',
+            background: 'var(--md-primary)',
+            color: 'var(--md-on-primary)',
+            fontSize: '0.84rem',
+            fontWeight: 700,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            flexShrink: 0
+          }}
+        >
+          <IconCheck size={16} />
+          <span>সেভ</span>
+        </button>
+      </form>
+    ) : undefined;
+
+  const headerAction =
+    !editing && !inlineEditingTitle ? (
+      <button
+        type="button"
+        className="icon-btn tonal"
+        style={{ width: 38, height: 38 }}
+        aria-label="শিরোনাম এডিট করুন"
+        title="শিরোনাম এডিট করুন"
+        onClick={() => {
+          triggerHaptic('tick');
+          setInlineTitle(doc.title);
+          setInlineEditingTitle(true);
+        }}
+      >
+        <IconEdit size={17} />
+      </button>
+    ) : undefined;
+
   return (
     <ExpressiveSheet
       open={Boolean(doc)}
       title={editing ? 'পিডিএফ তথ্য সম্পাদনা' : doc.title}
-      subtitle={`${subject.fullNameBn} · ${
-        chapter ? `${chapter.ordinalBn} (${chapter.titleBn})` : 'অধ্যায়'
-      }`}
+      subtitle={
+        inlineEditingTitle
+          ? 'টাইটেল লিখে "সেভ" বাটনে ট্যাপ করুন'
+          : `${subject.fullNameBn} · ${
+              chapter ? `${chapter.ordinalBn} (${chapter.titleBn})` : 'অধ্যায়'
+            }`
+      }
+      headerTitleNode={headerTitleNode}
+      headerAction={headerAction}
       dismissible={!busy}
       onClose={onClose}
     >
@@ -318,7 +413,6 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                 onToggleRead(doc);
               }}
             >
-              <IconCheck size={20} />
               <div style={{ flex: 1, textAlign: 'left' }}>
                 <div className="type-title-md">
                   {doc.isRead ? 'পড়া শেষ হিসেবে চিহ্নিত আছে' : 'পড়া শেষ হিসেবে চিহ্নিত করুন'}
@@ -327,6 +421,28 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                   {doc.isRead ? 'আবার অপঠিত করতে ট্যাপ করুন' : 'প্রোগ্রেস ট্র্যাক করতে ট্যাপ করুন'}
                 </div>
               </div>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '9999px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  background: doc.isRead ? 'var(--md-primary)' : 'transparent',
+                  color: doc.isRead ? 'var(--md-on-primary)' : 'transparent',
+                  border: doc.isRead
+                    ? '2px solid var(--md-primary)'
+                    : '2px solid var(--md-outline-variant)',
+                  transition:
+                    'background-color 180ms var(--md-ease-effects), border-color 180ms var(--md-ease-effects), transform 220ms var(--md-ease-spatial)',
+                  transform: doc.isRead ? 'scale(1)' : 'scale(0.94)'
+                }}
+              >
+                {doc.isRead ? <IconCheck size={16} /> : null}
+              </span>
             </button>
 
             <button
@@ -337,7 +453,9 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                 onToggleStar(doc);
               }}
             >
-              <IconStar size={20} filled={doc.isStarred} />
+              <span style={{ color: '#F59E0B', display: 'inline-flex', flexShrink: 0 }}>
+                <IconStar size={20} filled={doc.isStarred} />
+              </span>
               <div style={{ flex: 1 }}>
                 <div className="type-title-md">
                   {doc.isStarred ? 'স্টার তালিকা থেকে সরান' : 'গুরুত্বপূর্ণ হিসেবে স্টার করুন'}
@@ -345,29 +463,32 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
               </div>
             </button>
 
-            <button
-              type="button"
-              className="connected-item"
-              onClick={() => onDownload(doc)}
-            >
-              <IconDownload size={20} />
-              <div style={{ flex: 1 }}>
-                <div className="type-title-md">ডিভাইসে ডাউনলোড করুন</div>
-                <div className="type-caption">{doc.fileName}</div>
-              </div>
-            </button>
+            {!inAndroidApk ? (
+              <button
+                type="button"
+                className="connected-item"
+                onClick={() => onDownload(doc)}
+              >
+                <IconDownload size={20} />
+                <div style={{ flex: 1 }}>
+                  <div className="type-title-md">ডিভাইসে ডাউনলোড করুন</div>
+                  <div className="type-caption">{doc.fileName}</div>
+                </div>
+              </button>
+            ) : null}
 
             <button
               type="button"
               className="connected-item"
               onClick={() => {
                 triggerHaptic('tick');
+                setInlineEditingTitle(false);
                 setEditing(true);
               }}
             >
               <IconEdit size={20} />
               <div style={{ flex: 1 }}>
-                <div className="type-title-md">শিরোনাম বা অধ্যায় পরিবর্তন করুন</div>
+                <div className="type-title-md">বিষয়, অধ্যায় বা বিস্তারিত পরিবর্তন</div>
               </div>
             </button>
           </div>
@@ -385,7 +506,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                 gap: 10
               }}
             >
-              <div className="type-title-md">নিশ্চিতভাবে এই পিডিএফটি মুছে ফেলতে চান?</div>
+              <div className="type-title-md">নিশ্চিতভাবে এই পিডিএফটি রিমুভ করতে চান?</div>
               <div style={{ display: 'flex', gap: 10 }}>
                 <SpringButton
                   variant="danger-tonal"
@@ -402,7 +523,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                     }
                   }}
                 >
-                  {busy ? 'মুছে ফেলা হচ্ছে...' : 'হ্যাঁ, মুছে ফেলুন'}
+                  {busy ? 'রিমুভ হচ্ছে...' : 'হ্যাঁ, মুছে ফেলুন'}
                 </SpringButton>
                 <SpringButton
                   variant="outlined"
