@@ -15,12 +15,15 @@ import {
 } from '../icons/Icons';
 import { formatFileSizeBn, formatRelativeDateBn, toBengaliDigits } from '../../utils/bengali';
 import { triggerHaptic } from '../../physics/haptics';
+import { isRunningInAndroidApk } from '../../services/nativeBridge';
 
 interface PdfActionModalProps {
   doc: PdfDocumentMeta | null;
   chaptersBySubject: Record<SubjectId, ChapterDefinition[]>;
   onClose: () => void;
-  onOpenInDriveOrExternal: (doc: PdfDocumentMeta, preferDriveLink?: boolean) => void;
+  onOpenInGoogleDrive: (doc: PdfDocumentMeta) => void;
+  onOpenInOtherApp: (doc: PdfDocumentMeta) => void;
+  onOpenDriveLink: (doc: PdfDocumentMeta) => void;
   onOpenInApp: (doc: PdfDocumentMeta) => void;
   onOpenNewTab: (doc: PdfDocumentMeta) => void;
   onDownload: (doc: PdfDocumentMeta) => void;
@@ -34,7 +37,9 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
   doc,
   chaptersBySubject,
   onClose,
-  onOpenInDriveOrExternal,
+  onOpenInGoogleDrive,
+  onOpenInOtherApp,
+  onOpenDriveLink,
   onOpenInApp,
   onOpenNewTab,
   onDownload,
@@ -53,9 +58,9 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
   const [note, setNote] = useState('');
   const [driveUrl, setDriveUrl] = useState('');
 
+  const inAndroidApk = isRunningInAndroidApk();
   const docId = doc?.id ?? null;
 
-  // Key reset strictly on docId so background refreshes don't discard unsaved edits
   useEffect(() => {
     if (doc) {
       setEditing(false);
@@ -250,40 +255,49 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
             </div>
           ) : null}
 
-          {/* Primary Open Actions: Google Drive / Other PDF App & In-App Reader */}
+          {/* Primary Open Actions: In-App Reader first, then Google Drive + Other App / New Tab */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <SpringButton
               variant="filled"
               fullWidth
               haptic="confirm"
-              onClick={() => onOpenInDriveOrExternal(doc, false)}
+              onClick={() => onOpenInApp(doc)}
             >
-              <IconGoogleDrive size={20} />
-              <span>Google Drive / অন্য অ্যাপে খুলুন</span>
+              <IconEye size={19} />
+              <span>অ্যাপেই পড়ুন (স্ক্রোল ও জুম রিডার)</span>
             </SpringButton>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <SpringButton
+                variant="tonal"
+                fullWidth
+                haptic="confirm"
+                onClick={() => onOpenInGoogleDrive(doc)}
+              >
+                <IconGoogleDrive size={18} />
+                <span>Google Drive</span>
+              </SpringButton>
+
+              <SpringButton
+                variant="outlined"
+                fullWidth
+                onClick={() => (inAndroidApk ? onOpenInOtherApp(doc) : onOpenNewTab(doc))}
+              >
+                <IconOpenExternal size={17} />
+                <span>{inAndroidApk ? 'অন্য অ্যাপে' : 'নতুন ট্যাবে'}</span>
+              </SpringButton>
+            </div>
 
             {doc.driveUrl.trim() ? (
               <SpringButton
                 variant="secondary-tonal"
                 fullWidth
-                onClick={() => onOpenInDriveOrExternal(doc, true)}
+                onClick={() => onOpenDriveLink(doc)}
               >
                 <IconOpenExternal size={18} />
                 <span>সংযুক্ত Google Drive লিংক খুলুন</span>
               </SpringButton>
             ) : null}
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <SpringButton variant="tonal" fullWidth onClick={() => onOpenInApp(doc)}>
-                <IconEye size={18} />
-                <span>অ্যাপেই পড়ুন</span>
-              </SpringButton>
-
-              <SpringButton variant="outlined" fullWidth onClick={() => onOpenNewTab(doc)}>
-                <IconOpenExternal size={18} />
-                <span>নতুন ট্যাবে</span>
-              </SpringButton>
-            </div>
           </div>
 
           {/* Connected Utility Actions */}
@@ -291,13 +305,21 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
             <button
               type="button"
               className="connected-item"
+              style={
+                doc.isRead
+                  ? {
+                      background:
+                        'color-mix(in srgb, var(--md-primary-container) 36%, var(--md-surface-container-lowest))'
+                    }
+                  : undefined
+              }
               onClick={() => {
                 triggerHaptic('toggle');
                 onToggleRead(doc);
               }}
             >
               <IconCheck size={20} />
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, textAlign: 'left' }}>
                 <div className="type-title-md">
                   {doc.isRead ? 'পড়া শেষ হিসেবে চিহ্নিত আছে' : 'পড়া শেষ হিসেবে চিহ্নিত করুন'}
                 </div>

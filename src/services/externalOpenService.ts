@@ -3,13 +3,17 @@ import { getPdfBlob } from '../db/indexedDb';
 import { sanitizePdfFileName } from '../utils/bengali';
 import {
   isRunningInAndroidApk,
+  openPdfInAppReaderNatively,
+  openPdfInGoogleDriveNatively,
   openPdfNativelyInAndroid,
   openUrlNativelyInAndroid
 } from './nativeBridge';
 
+export type ExternalOpenMode = 'drive-direct' | 'other-app' | 'drive-link';
+
 export interface ExternalOpenOutcome {
   ok: boolean;
-  method: 'android-native' | 'drive-url' | 'web-share-file' | 'blob-tab' | 'download';
+  method: 'android-drive' | 'android-native' | 'drive-url' | 'web-share-file' | 'blob-tab' | 'download';
   messageBn: string;
 }
 
@@ -22,11 +26,16 @@ export function normalizeGoogleDriveUrl(raw: string): string {
   return trimmed;
 }
 
+export async function openPdfInNativeAppReader(doc: PdfDocumentMeta): Promise<boolean> {
+  if (!isRunningInAndroidApk()) return false;
+  return openPdfInAppReaderNatively(doc.id, doc.title || doc.fileName, () => getPdfBlob(doc.id));
+}
+
 export async function openPdfInGoogleDriveOrExternalApp(
   doc: PdfDocumentMeta,
-  preferDriveLink = false
+  mode: ExternalOpenMode = 'drive-direct'
 ): Promise<ExternalOpenOutcome> {
-  if (preferDriveLink && doc.driveUrl.trim()) {
+  if (mode === 'drive-link' && doc.driveUrl.trim()) {
     const url = normalizeGoogleDriveUrl(doc.driveUrl);
     if (isRunningInAndroidApk() && openUrlNativelyInAndroid(url)) {
       return {
@@ -45,14 +54,26 @@ export async function openPdfInGoogleDriveOrExternalApp(
 
   const safeName = sanitizePdfFileName(doc.title || doc.fileName);
 
-  // Priority 1: Native Android APK FileProvider + Intent.ACTION_VIEW -> instant Google Drive / PDF app open!
+  // Priority 1: Native Android APK FileProvider -> Direct Google Drive or App Chooser
   if (isRunningInAndroidApk()) {
-    const opened = await openPdfNativelyInAndroid(doc.id, safeName, () => getPdfBlob(doc.id));
-    if (opened) {
+    if (mode === 'drive-direct') {
+      const openedDrive = await openPdfInGoogleDriveNatively(doc.id, safeName, () =>
+        getPdfBlob(doc.id)
+      );
+      if (openedDrive) {
+        return {
+          ok: true,
+          method: 'android-drive',
+          messageBn: 'Google Drive PDF Viewer-এ ওপেন হচ্ছে...'
+        };
+      }
+    }
+    const openedOther = await openPdfNativelyInAndroid(doc.id, safeName, () => getPdfBlob(doc.id));
+    if (openedOther) {
       return {
         ok: true,
         method: 'android-native',
-        messageBn: 'পিডিএফ অ্যাপে (Google Drive / PDF Reader) ওপেন করা হয়েছে।'
+        messageBn: 'অন্য পিডিএফ অ্যাপ নির্বাচন করুন।'
       };
     }
   }

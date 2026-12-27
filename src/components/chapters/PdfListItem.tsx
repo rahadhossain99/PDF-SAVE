@@ -22,8 +22,8 @@ interface PdfListItemProps {
   onDragStartId?: (chapterId: string, docId: string) => void;
   onDragOverId?: (chapterId: string, docId: string) => void;
   onDragEndId?: (chapterId: string) => void;
-  onTouchStartId?: (chapterId: string, docId: string, e: React.TouchEvent<HTMLDivElement>) => void;
-  onTouchMoveRow?: (e: React.TouchEvent<HTMLDivElement>) => void;
+  onTouchStartId?: (chapterId: string, docId: string, e: React.TouchEvent<HTMLElement>) => void;
+  onTouchMoveRow?: (e: React.TouchEvent<HTMLElement>) => void;
   onTouchEndRow?: () => void;
   onSelect: (doc: PdfDocumentMeta) => void;
   onQuickOpenDrive: (doc: PdfDocumentMeta) => void;
@@ -74,12 +74,6 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
       onDragEnd={() => {
         if (chapterId) onDragEndId?.(chapterId);
       }}
-      onTouchStart={
-        onTouchStartId && chapterId ? (e) => onTouchStartId(chapterId, doc.id, e) : undefined
-      }
-      onTouchMove={onTouchMoveRow}
-      onTouchEnd={onTouchEndRow}
-      onTouchCancel={onTouchEndRow}
       onClick={() => {
         if (isDragging) return;
         triggerHaptic('tap');
@@ -93,8 +87,39 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
       }}
     >
       {typeof serialNumber === 'number' ? (
-        <span className="pdf-serial-badge tnum" title="ট্যাপ করে ধরে উপরে-নিচে সরান">
-          {toBengaliDigits(serialNumber)}
+        <span
+          className={`pdf-drag-handle ${draggableRow ? 'reorderable' : ''}`}
+          title={draggableRow ? 'ধরে উপরে-নিচে টেনে সিরিয়াল বদলান' : undefined}
+          onClick={(e) => {
+            if (draggableRow) e.stopPropagation();
+          }}
+          onTouchStart={
+            draggableRow && onTouchStartId && chapterId
+              ? (e) => onTouchStartId(chapterId, doc.id, e)
+              : undefined
+          }
+          onTouchMove={draggableRow ? onTouchMoveRow : undefined}
+          onTouchEnd={draggableRow ? onTouchEndRow : undefined}
+          onTouchCancel={draggableRow ? onTouchEndRow : undefined}
+        >
+          {draggableRow ? (
+            <svg
+              width="12"
+              height="16"
+              viewBox="0 0 12 16"
+              fill="currentColor"
+              aria-hidden="true"
+              style={{ opacity: 0.65 }}
+            >
+              <circle cx="3.5" cy="3" r="1.3" />
+              <circle cx="8.5" cy="3" r="1.3" />
+              <circle cx="3.5" cy="8" r="1.3" />
+              <circle cx="8.5" cy="8" r="1.3" />
+              <circle cx="3.5" cy="13" r="1.3" />
+              <circle cx="8.5" cy="13" r="1.3" />
+            </svg>
+          ) : null}
+          <span className="pdf-serial-badge tnum">{toBengaliDigits(serialNumber)}</span>
         </span>
       ) : null}
 

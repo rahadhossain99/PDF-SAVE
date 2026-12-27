@@ -1,13 +1,21 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { BengaliFontId, StorageStats } from '../../types';
 import { M3E_PALETTES } from '../../data/palettes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { SpringButton } from '../m3e/SpringButton';
 import { WavyProgress } from '../m3e/WavyProgress';
-import { IconDownload, IconInstallApp, IconMoon, IconSun, IconTrash } from '../icons/Icons';
+import {
+  IconDownload,
+  IconInstallApp,
+  IconMoon,
+  IconSun,
+  IconTrash,
+  IconUploadPdf
+} from '../icons/Icons';
 import { formatFileSizeBn, toBengaliDigits } from '../../utils/bengali';
-import { exportLibraryIndexJson } from '../../db/backupService';
+import { exportFullBackupJson, restoreFullBackupJson } from '../../db/backupService';
 import { isRunningStandalonePwa } from '../../services/pwaService';
+import { isRunningInAndroidApk } from '../../services/nativeBridge';
 import { setHapticsEnabled, triggerHaptic } from '../../physics/haptics';
 
 interface SettingsViewProps {
@@ -15,6 +23,7 @@ interface SettingsViewProps {
   canInstallPwa: boolean;
   onInstallPwa: () => void;
   onClearAllData: () => Promise<void>;
+  onAfterRestore: () => Promise<void>;
   onNotify: (text: string, tone?: 'neutral' | 'success' | 'error') => void;
 }
 
@@ -29,47 +38,105 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   canInstallPwa,
   onInstallPwa,
   onClearAllData,
+  onAfterRestore,
   onNotify
 }) => {
   const { prefs, updatePrefs, setPalette, setColorMode, setFont } = useTheme();
   const [confirmReset, setConfirmReset] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
+  const inAndroidApk = isRunningInAndroidApk();
   const isInstalled = isRunningStandalonePwa();
   const usedRatio =
     stats.quotaBytes && stats.usageBytes
       ? Math.min(1, stats.usageBytes / stats.quotaBytes)
       : Math.min(1, stats.totalBytes / (500 * 1024 * 1024));
 
+  const handleDownloadBackup = async () => {
+    if (exporting || restoring) return;
+    setExporting(true);
+    triggerHaptic('confirm');
+    try {
+      const res = await exportFullBackupJson(prefs);
+      if (res.savedToAndroidDownloads) {
+        onNotify(
+          `ব্যাকআপ ডাউনলোড সফল হয়েছে! Downloads ফোল্ডারে (${res.fileName}) সেভ হয়েছে।`,
+          'success'
+        );
+      } else {
+        onNotify(
+          `ব্যাকআপ ডাউনলোড সফল হয়েছে! (${toBengaliDigits(res.docCount)}টি পিডিএফ ও সব সেটিং)`,
+          'success'
+        );
+      }
+    } catch {
+      onNotify('ব্যাকআপ ডাউনলোড করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।', 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleRestoreBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || restoring || exporting) return;
+
+    setRestoring(true);
+    triggerHaptic('confirm');
+    try {
+      const res = await restoreFullBackupJson(file);
+      if (res.restoredPrefs) {
+        updatePrefs(res.restoredPrefs);
+      }
+      await onAfterRestore();
+      onNotify(
+        `ব্যাকআপ আপলোড সফল হয়েছে! ${toBengaliDigits(res.restoredDocs)}টি পিডিএফ ও সব সেটিং আগের মতো ফিরিয়ে আনা হয়েছে।`,
+        'success'
+      );
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'ব্যাকআপ ফাইলটি আপলোড করা যায়নি। সঠিক JSON ফাইল নির্বাচন করুন।';
+      onNotify(msg, 'error');
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       <div>
         <h1 className="type-headline">সেটিংস ও কাস্টমাইজেশন</h1>
         <p className="type-caption" style={{ marginTop: 2 }}>
-          M3 Expressive থিম, বাংলা ফন্ট, অফলাইন স্টোরেজ ও অ্যাপ ইনস্টলেশন
+          M3 Expressive থিম, বাংলা ফন্ট, অফলাইন স্টোরেজ ও সম্পূর্ণ ব্যাকআপ
         </p>
       </div>
 
-      {/* PWA Install Card */}
-      <section className="hero-surface" style={{ marginBottom: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <div>
-            <h2 className="type-title-md">হোম স্ক্রিনে অ্যাপ ইনস্টল করুন (PWA)</h2>
-            <p className="type-caption" style={{ marginTop: 4 }}>
-              {isInstalled
-                ? 'অধ্যায় ইতিমধ্যেই আপনার ডিভাইসে অ্যাপ হিসেবে ইনস্টল করা আছে।'
-                : 'ব্রাউজারের উপরের ডানদিকের থ্রি-ডট (⋮) মেনুতে ক্লিক করে "Add to Home screen" বা "Install app" নির্বাচন করুন।'}
-            </p>
+      {/* PWA Install Card (hidden inside Android APK) */}
+      {!inAndroidApk ? (
+        <section className="hero-surface" style={{ marginBottom: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <h2 className="type-title-md">হোম স্ক্রিনে অ্যাপ ইনস্টল করুন (PWA)</h2>
+              <p className="type-caption" style={{ marginTop: 4 }}>
+                {isInstalled
+                  ? 'অধ্যায় ইতিমধ্যেই আপনার ডিভাইসে অ্যাপ হিসেবে ইনস্টল করা আছে।'
+                  : 'ব্রাউজারের উপরের ডানদিকের থ্রি-ডট (⋮) মেনুতে ক্লিক করে "Add to Home screen" বা "Install app" নির্বাচন করুন।'}
+              </p>
+            </div>
+            {!isInstalled && canInstallPwa ? (
+              <SpringButton variant="filled" compact onClick={onInstallPwa}>
+                <IconInstallApp size={17} />
+                <span>ইনস্টল</span>
+              </SpringButton>
+            ) : null}
           </div>
-          {!isInstalled && canInstallPwa ? (
-            <SpringButton variant="filled" compact onClick={onInstallPwa}>
-              <IconInstallApp size={17} />
-              <span>ইনস্টল</span>
-            </SpringButton>
-          ) : null}
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       {/* 11 Approved Sunlit Pastel-Tonal Palettes */}
       <section>
@@ -211,14 +278,17 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         </div>
       </section>
 
-      {/* Offline Storage & Backup */}
+      {/* Offline Storage & Full JSON Backup/Restore */}
       <section className="hero-surface" style={{ marginBottom: 0 }}>
-        <h2 className="type-title-md">অফলাইন স্টোরেজ (IndexedDB)</h2>
+        <h2 className="type-title-md">অফলাইন স্টোরেজ ও ব্যাকআপ (JSON)</h2>
+        <p className="type-caption" style={{ marginTop: 4 }}>
+          ব্যাকআপ ডাউনলোড করে রাখলে অ্যাপ ডিলিট করলেও পরে JSON ফাইল আপলোড করে সব পিডিএফ, সিরিয়াল ও সেটিং আগের মতো ফিরিয়ে আনতে পারবেন।
+        </p>
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
-            marginTop: 8,
+            marginTop: 10,
             marginBottom: 8
           }}
         >
@@ -233,28 +303,42 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         </div>
         <WavyProgress value={usedRatio} height={9} />
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
+        <input
+          ref={restoreInputRef}
+          type="file"
+          accept=".json,application/json"
+          style={{ display: 'none' }}
+          onChange={handleRestoreBackupFile}
+        />
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 14 }}>
+          <SpringButton
+            variant="filled"
+            compact
+            fullWidth
+            disabled={exporting || restoring}
+            onClick={handleDownloadBackup}
+          >
+            <IconDownload size={16} />
+            <span>{exporting ? 'ডাউনলোড হচ্ছে...' : 'ব্যাকআপ ডাউনলোড'}</span>
+          </SpringButton>
+
           <SpringButton
             variant="tonal"
             compact
-            disabled={exporting}
-            onClick={async () => {
-              if (exporting) return;
-              setExporting(true);
-              try {
-                await exportLibraryIndexJson();
-                onNotify('লাইব্রেরির তালিকা (JSON) এক্সপোর্ট করা হয়েছে।', 'success');
-              } catch {
-                onNotify('ব্যাকআপ এক্সপোর্ট করতে সমস্যা হয়েছে।', 'error');
-              } finally {
-                setExporting(false);
-              }
+            fullWidth
+            disabled={exporting || restoring}
+            onClick={() => {
+              triggerHaptic('tick');
+              restoreInputRef.current?.click();
             }}
           >
-            <IconDownload size={16} />
-            <span>{exporting ? 'এক্সপোর্ট হচ্ছে...' : 'তালিকা ব্যাকআপ (JSON)'}</span>
+            <IconUploadPdf size={16} />
+            <span>{restoring ? 'আপলোড হচ্ছে...' : 'ব্যাকআপ আপলোড'}</span>
           </SpringButton>
+        </div>
 
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
           {!confirmReset ? (
             <SpringButton
               variant="danger-tonal"

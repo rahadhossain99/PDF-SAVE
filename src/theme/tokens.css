@@ -71,6 +71,11 @@
   --md-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+html.in-android-apk {
+  --md-safe-top: 0px;
+  --md-safe-bottom: 0px;
+}
+
 *,
 *::before,
 *::after {

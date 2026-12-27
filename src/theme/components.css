@@ -1096,3 +1096,41 @@
   outline-offset: -2px;
   background: var(--md-surface-container-low);
 }
+
+.pdf-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  margin-left: -4px;
+  border-radius: var(--md-shape-md);
+  color: var(--md-on-surface-variant);
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pdf-drag-handle.reorderable {
+  touch-action: none;
+  cursor: grab;
+}
+
+.pdf-drag-handle.reorderable:active {
+  cursor: grabbing;
+  color: var(--md-primary);
+}
+
+@keyframes oddhay-drop-settle {
+  0% {
+    transform: scale(1.022);
+    background-color: var(--md-primary-container);
+  }
+  to {
+    transform: scale(1);
+    background-color: var(--md-surface-container-lowest);
+  }
+}
+
+.connected-item.drag-row-settled {
+  animation: oddhay-drop-settle 0.44s var(--md-ease-decel) both;
+}

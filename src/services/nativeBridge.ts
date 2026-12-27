@@ -1,7 +1,7 @@
 /**
  * Bridge between the React PWA and the Android Kotlin WebView host (`window.AndroidPdfBridge`).
  * When running inside the Oddhay Android APK, PDFs are mirrored to native `filesDir/pdfs/`
- * and opened directly via Android FileProvider + Intent.ACTION_VIEW (Google Drive PDF Viewer / any PDF app).
+ * and opened directly via native PDFium PdfViewerActivity, Google Drive, or any PDF app.
  */
 
 export interface AndroidPdfBridgeApi {
@@ -14,6 +14,9 @@ export interface AndroidPdfBridgeApi {
   sharePdfNative(id: string, displayFileName: string): boolean;
   deletePdfNative(id: string): boolean;
   openExternalUrl(url: string): boolean;
+  beginBackupDownload?(): boolean;
+  appendBackupDownloadChunk?(utf8Chunk: string): boolean;
+  finishBackupDownload?(rawFileName: string): string;
   setStatusBarTheme?(isDark: boolean): void;
   setStatusBarThemeWithSurface?(isDark: boolean, surfaceHex: string): void;
 }
@@ -70,6 +73,89 @@ export async function syncPdfBufferToAndroidNative(id: string, buffer: ArrayBuff
   }
 }
 
+/**
+ * Streams a full JSON backup string into Android's public Downloads folder in 256KB yielding chunks.
+ */
+export async function saveBackupJsonToAndroidDownloads(
+  fileName: string,
+  jsonText: string
+): Promise<string | null> {
+  if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return null;
+  const bridge = window.AndroidPdfBridge;
+  if (
+    typeof bridge.beginBackupDownload !== 'function' ||
+    typeof bridge.appendBackupDownloadChunk !== 'function' ||
+    typeof bridge.finishBackupDownload !== 'function'
+  ) {
+    return null;
+  }
+  try {
+    if (!bridge.beginBackupDownload()) return null;
+    const chunkSize = 256 * 1024;
+    let chunkIndex = 0;
+    for (let offset = 0; offset < jsonText.length; offset += chunkSize) {
+      const slice = jsonText.slice(offset, offset + chunkSize);
+      if (!bridge.appendBackupDownloadChunk(slice)) return null;
+      chunkIndex += 1;
+      if (offset + chunkSize < jsonText.length && chunkIndex % 4 === 0) {
+        await new Promise<void>((r) => setTimeout(r, 0));
+      }
+    }
+    const savedName = bridge.finishBackupDownload(fileName);
+    return savedName && savedName.length > 0 ? savedName : null;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureNativePdfExists(
+  id: string,
+  fallbackBlobLoader: () => Promise<Blob | null>
+): Promise<boolean> {
+  if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return false;
+  if (window.AndroidPdfBridge.hasNativePdf(id)) return true;
+  const blob = await fallbackBlobLoader();
+  if (!blob) return false;
+  const buf = await blob.arrayBuffer();
+  return syncPdfBufferToAndroidNative(id, buf);
+}
+
+export async function openPdfInAppReaderNatively(
+  id: string,
+  title: string,
+  fallbackBlobLoader: () => Promise<Blob | null>
+): Promise<boolean> {
+  if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return false;
+  try {
+    const ready = await ensureNativePdfExists(id, fallbackBlobLoader);
+    if (!ready) return false;
+    if (typeof window.AndroidPdfBridge.openPdfInAppReader === 'function') {
+      return window.AndroidPdfBridge.openPdfInAppReader(id, title);
+    }
+    return window.AndroidPdfBridge.openPdfNative(id, title);
+  } catch {
+    return false;
+  }
+}
+
+export async function openPdfInGoogleDriveNatively(
+  id: string,
+  fileName: string,
+  fallbackBlobLoader: () => Promise<Blob | null>
+): Promise<boolean> {
+  if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return false;
+  try {
+    const ready = await ensureNativePdfExists(id, fallbackBlobLoader);
+    if (!ready) return false;
+    if (typeof window.AndroidPdfBridge.openPdfInGoogleDrive === 'function') {
+      return window.AndroidPdfBridge.openPdfInGoogleDrive(id, fileName);
+    }
+    return window.AndroidPdfBridge.openPdfNative(id, fileName);
+  } catch {
+    return false;
+  }
+}
+
 export async function openPdfNativelyInAndroid(
   id: string,
   fileName: string,
@@ -77,13 +163,8 @@ export async function openPdfNativelyInAndroid(
 ): Promise<boolean> {
   if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return false;
   try {
-    if (!window.AndroidPdfBridge.hasNativePdf(id)) {
-      const blob = await fallbackBlobLoader();
-      if (!blob) return false;
-      const buf = await blob.arrayBuffer();
-      const synced = await syncPdfBufferToAndroidNative(id, buf);
-      if (!synced) return false;
-    }
+    const ready = await ensureNativePdfExists(id, fallbackBlobLoader);
+    if (!ready) return false;
     return window.AndroidPdfBridge.openPdfNative(id, fileName);
   } catch {
     return false;

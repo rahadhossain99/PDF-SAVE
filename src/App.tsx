@@ -15,7 +15,6 @@ import {
   deletePdfDocument,
   getAllCustomChapters,
   getAllPdfMetadata,
-  getPdfBlob,
   getStorageQuota,
   requestPersistentStorage,
   saveCustomChapter,
@@ -26,12 +25,10 @@ import {
 import {
   downloadPdfToDevice,
   openPdfInGoogleDriveOrExternalApp,
+  openPdfInNativeAppReader,
   openPdfInNewTab
 } from './services/externalOpenService';
-import {
-  isRunningInAndroidApk,
-  syncPdfBufferToAndroidNative
-} from './services/nativeBridge';
+import { isRunningInAndroidApk } from './services/nativeBridge';
 import {
   isRunningStandalonePwa,
   promptPwaInstall,
@@ -316,9 +313,9 @@ export const App: React.FC = () => {
   }, []);
 
   const handleOpenInDriveOrExternal = useCallback(
-    async (doc: PdfDocumentMeta, preferDriveLink = false) => {
+    async (doc: PdfDocumentMeta, mode: 'drive-direct' | 'other-app' | 'drive-link' = 'drive-direct') => {
       await recordOpen(doc);
-      const outcome = await openPdfInGoogleDriveOrExternalApp(doc, preferDriveLink);
+      const outcome = await openPdfInGoogleDriveOrExternalApp(doc, mode);
       notify(outcome.messageBn, outcome.ok ? 'success' : 'error');
     },
     [recordOpen, notify]
@@ -326,33 +323,33 @@ export const App: React.FC = () => {
 
   const handleQuickOpenDrive = useCallback(
     (doc: PdfDocumentMeta) => {
-      void handleOpenInDriveOrExternal(doc, false);
+      void handleOpenInDriveOrExternal(doc, 'drive-direct');
+    },
+    [handleOpenInDriveOrExternal]
+  );
+
+  const handleOpenInOtherApp = useCallback(
+    (doc: PdfDocumentMeta) => {
+      void handleOpenInDriveOrExternal(doc, 'other-app');
+    },
+    [handleOpenInDriveOrExternal]
+  );
+
+  const handleOpenDriveLink = useCallback(
+    (doc: PdfDocumentMeta) => {
+      void handleOpenInDriveOrExternal(doc, 'drive-link');
     },
     [handleOpenInDriveOrExternal]
   );
 
   const handleOpenInApp = useCallback(
     async (doc: PdfDocumentMeta) => {
-      // Inside Android APK, launch our ultra-fast native PDFium PdfViewerActivity directly
-      if (isRunningInAndroidApk() && window.AndroidPdfBridge) {
+      if (isRunningInAndroidApk()) {
         setActivePdfModal(null);
         await recordOpen(doc);
-        if (typeof window.AndroidPdfBridge.openPdfInAppReader === 'function') {
-          try {
-            if (!window.AndroidPdfBridge.hasNativePdf(doc.id)) {
-              const blob = await getPdfBlob(doc.id);
-              if (blob) {
-                await syncPdfBufferToAndroidNative(doc.id, await blob.arrayBuffer());
-              }
-            }
-            if (window.AndroidPdfBridge.openPdfInAppReader(doc.id, doc.title)) {
-              return;
-            }
-          } catch {
-            // Fall through to external app
-          }
-        }
-        const outcome = await openPdfInGoogleDriveOrExternalApp(doc, false);
+        const opened = await openPdfInNativeAppReader(doc);
+        if (opened) return;
+        const outcome = await openPdfInGoogleDriveOrExternalApp(doc, 'drive-direct');
         notify(outcome.messageBn, outcome.ok ? 'success' : 'error');
         return;
       }
@@ -620,6 +617,7 @@ export const App: React.FC = () => {
                 canInstallPwa={showInstallUi}
                 onInstallPwa={handleInstallPwa}
                 onClearAllData={handleClearAllData}
+                onAfterRestore={refreshData}
                 onNotify={notify}
               />
             )}
@@ -660,7 +658,9 @@ export const App: React.FC = () => {
             doc={activePdfModal}
             chaptersBySubject={chaptersBySubject}
             onClose={handleCloseActionModal}
-            onOpenInDriveOrExternal={handleOpenInDriveOrExternal}
+            onOpenInGoogleDrive={handleQuickOpenDrive}
+            onOpenInOtherApp={handleOpenInOtherApp}
+            onOpenDriveLink={handleOpenDriveLink}
             onOpenInApp={handleOpenInApp}
             onOpenNewTab={handleOpenNewTab}
             onDownload={handleDownload}

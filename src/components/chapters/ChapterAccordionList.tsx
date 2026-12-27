@@ -176,23 +176,21 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
   );
 
   const handleTouchStartId = useCallback(
-    (chapterId: string, docId: string, e: React.TouchEvent<HTMLDivElement>) => {
+    (chapterId: string, docId: string, e: React.TouchEvent<HTMLElement>) => {
       if (activeTag !== 'all') return;
       const list = docsByChapterRef.current[chapterId] || [];
       if (list.length < 2) return;
 
       touchStartYRef.current = e.touches[0]?.clientY || 0;
       clearLongPress();
-      longPressTimerRef.current = window.setTimeout(() => {
-        triggerHaptic('long-press');
-        setDragState({ chapterId, draggingId: docId, overId: docId });
-      }, 260);
+      triggerHaptic('long-press');
+      setDragState({ chapterId, draggingId: docId, overId: docId });
     },
     [activeTag, clearLongPress]
   );
 
   const handleTouchMoveRow = useCallback(
-    (e: React.TouchEvent<HTMLDivElement>) => {
+    (e: React.TouchEvent<HTMLElement>) => {
       const touch = e.touches[0];
       if (!touch) return;
 
@@ -471,7 +469,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
                       </div>
                       {canReorder ? (
                         <div className="type-caption" style={{ padding: '6px 10px 2px', fontSize: '0.72rem' }}>
-                          টিপস: যেকোনো পিডিএফ-এ আঙ্গুল দিয়ে চেপে ধরে উপরে-নিচে সরিয়ে সিরিয়াল বদলাতে পারবেন
+                          টিপস: বামদিকের ডট আইকন ধরে উপরে-নিচে টেনে সিরিয়াল বদলান
                         </div>
                       ) : null}
                     </>

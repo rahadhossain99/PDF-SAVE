@@ -4,6 +4,7 @@ import { getSubjectById, PDF_TAG_META } from '../data/subjects';
 export interface SearchQueryOptions {
   query: string;
   subjectId?: SubjectId | 'all';
+  chapterId?: string | 'all';
   tag?: PdfTag | 'all';
   onlyStarred?: boolean;
   onlyUnread?: boolean;
@@ -97,6 +98,9 @@ export function searchWithIndex(
   for (const entry of index) {
     const { doc } = entry;
     if (options.subjectId && options.subjectId !== 'all' && doc.subjectId !== options.subjectId) {
+      continue;
+    }
+    if (options.chapterId && options.chapterId !== 'all' && doc.chapterId !== options.chapterId) {
       continue;
     }
     if (options.tag && options.tag !== 'all' && doc.tag !== options.tag) {
