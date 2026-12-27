@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oddhay-hsc-pdf-v1.0.0';
+const CACHE_NAME = 'oddhay-hsc-pdf-v1.1.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -39,11 +39,16 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          if (response && response.ok) {
+            const copy = response.clone();
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy)));
+          }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(async () => {
+          const cached = await caches.match('./index.html');
+          return cached || new Response('Offline', { status: 503, statusText: 'Offline' });
+        })
     );
     return;
   }
@@ -53,15 +58,19 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => {
       const fetchPromise = fetch(request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.ok && networkResponse.status === 200) {
             const copy = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           }
           return networkResponse;
         })
-        .catch(() => cached);
+        .catch(() => cached || new Response('', { status: 504, statusText: 'Offline' }));
 
-      return cached || fetchPromise;
+      if (cached) {
+        event.waitUntil(fetchPromise);
+        return cached;
+      }
+      return fetchPromise;
     })
   );
 });

@@ -16,6 +16,19 @@ export interface SearchResultItem {
   chapterLabelBn: string;
 }
 
+export interface IndexedPdfEntry {
+  doc: PdfDocumentMeta;
+  subjectNameBn: string;
+  chapterLabelBn: string;
+  titleNorm: string;
+  fileNorm: string;
+  noteNorm: string;
+  subjectNorm: string;
+  chapterNorm: string;
+  tagNorm: string;
+  combined: string;
+}
+
 function normalizeText(input: string): string {
   return input
     .toLowerCase()
@@ -25,42 +38,27 @@ function normalizeText(input: string): string {
     .trim();
 }
 
-export function searchDocuments(
+/**
+ * Pre-computes normalized fields and O(1) chapter lookups once per docs/chapters change,
+ * making per-keystroke search instant even with hundreds of PDFs.
+ */
+export function buildSearchIndex(
   docs: PdfDocumentMeta[],
-  chaptersBySubject: Record<SubjectId, ChapterDefinition[]>,
-  options: SearchQueryOptions
-): SearchResultItem[] {
-  const normalizedQuery = normalizeText(options.query);
-  const tokens = normalizedQuery ? normalizedQuery.split(' ') : [];
-
-  const results: SearchResultItem[] = [];
-
-  for (const doc of docs) {
-    if (options.subjectId && options.subjectId !== 'all' && doc.subjectId !== options.subjectId) {
-      continue;
+  chaptersBySubject: Record<SubjectId, ChapterDefinition[]>
+): IndexedPdfEntry[] {
+  const chapterLookup = new Map<string, ChapterDefinition>();
+  for (const list of Object.values(chaptersBySubject)) {
+    for (const ch of list) {
+      chapterLookup.set(ch.id, ch);
     }
-    if (options.tag && options.tag !== 'all' && doc.tag !== options.tag) {
-      continue;
-    }
-    if (options.onlyStarred && !doc.isStarred) continue;
-    if (options.onlyUnread && doc.isRead) continue;
+  }
 
+  return docs.map((doc) => {
     const subject = getSubjectById(doc.subjectId);
-    const chapters = chaptersBySubject[doc.subjectId] || subject.chapters;
-    const chapter = chapters.find((c) => c.id === doc.chapterId);
+    const chapter = chapterLookup.get(doc.chapterId);
     const chapterLabelBn = chapter
       ? `${chapter.ordinalBn} · ${chapter.titleBn}`
       : 'অধ্যায় নির্ধারিত নয়';
-
-    if (tokens.length === 0) {
-      results.push({
-        doc,
-        score: doc.updatedAt / 1e12,
-        subjectNameBn: subject.fullNameBn,
-        chapterLabelBn
-      });
-      continue;
-    }
 
     const titleNorm = normalizeText(doc.title);
     const fileNorm = normalizeText(doc.fileName);
@@ -73,21 +71,64 @@ export function searchDocuments(
       `${PDF_TAG_META[doc.tag]?.labelBn || ''} ${PDF_TAG_META[doc.tag]?.labelEn || ''}`
     );
 
-    const combined = `${titleNorm} ${fileNorm} ${noteNorm} ${subjectNorm} ${chapterNorm} ${tagNorm}`;
+    return {
+      doc,
+      subjectNameBn: subject.fullNameBn,
+      chapterLabelBn,
+      titleNorm,
+      fileNorm,
+      noteNorm,
+      subjectNorm,
+      chapterNorm,
+      tagNorm,
+      combined: `${titleNorm} ${fileNorm} ${noteNorm} ${subjectNorm} ${chapterNorm} ${tagNorm}`
+    };
+  });
+}
+
+export function searchWithIndex(
+  index: IndexedPdfEntry[],
+  options: SearchQueryOptions
+): SearchResultItem[] {
+  const normalizedQuery = normalizeText(options.query);
+  const tokens = normalizedQuery ? normalizedQuery.split(' ') : [];
+  const results: SearchResultItem[] = [];
+
+  for (const entry of index) {
+    const { doc } = entry;
+    if (options.subjectId && options.subjectId !== 'all' && doc.subjectId !== options.subjectId) {
+      continue;
+    }
+    if (options.tag && options.tag !== 'all' && doc.tag !== options.tag) {
+      continue;
+    }
+    if (options.onlyStarred && !doc.isStarred) continue;
+    if (options.onlyUnread && doc.isRead) continue;
+
+    if (tokens.length === 0) {
+      results.push({
+        doc,
+        score: doc.updatedAt / 1e12,
+        subjectNameBn: entry.subjectNameBn,
+        chapterLabelBn: entry.chapterLabelBn
+      });
+      continue;
+    }
+
     let matchedAll = true;
     let score = 0;
 
     for (const token of tokens) {
-      if (!combined.includes(token)) {
+      if (!entry.combined.includes(token)) {
         matchedAll = false;
         break;
       }
-      if (titleNorm.startsWith(token)) score += 30;
-      else if (titleNorm.includes(token)) score += 20;
-      if (chapterNorm.includes(token)) score += 12;
-      if (subjectNorm.includes(token)) score += 8;
-      if (tagNorm.includes(token)) score += 6;
-      if (noteNorm.includes(token) || fileNorm.includes(token)) score += 4;
+      if (entry.titleNorm.startsWith(token)) score += 30;
+      else if (entry.titleNorm.includes(token)) score += 20;
+      if (entry.chapterNorm.includes(token)) score += 12;
+      if (entry.subjectNorm.includes(token)) score += 8;
+      if (entry.tagNorm.includes(token)) score += 6;
+      if (entry.noteNorm.includes(token) || entry.fileNorm.includes(token)) score += 4;
     }
 
     if (matchedAll) {
@@ -95,11 +136,19 @@ export function searchDocuments(
       results.push({
         doc,
         score,
-        subjectNameBn: subject.fullNameBn,
-        chapterLabelBn
+        subjectNameBn: entry.subjectNameBn,
+        chapterLabelBn: entry.chapterLabelBn
       });
     }
   }
 
   return results.sort((a, b) => b.score - a.score || b.doc.createdAt - a.doc.createdAt);
+}
+
+export function searchDocuments(
+  docs: PdfDocumentMeta[],
+  chaptersBySubject: Record<SubjectId, ChapterDefinition[]>,
+  options: SearchQueryOptions
+): SearchResultItem[] {
+  return searchWithIndex(buildSearchIndex(docs, chaptersBySubject), options);
 }

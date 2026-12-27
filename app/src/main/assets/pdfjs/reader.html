@@ -16,7 +16,6 @@
       font-family: 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
       overflow-x: auto;
       overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
       user-select: text;
       -webkit-user-select: text;
     }
@@ -25,7 +24,7 @@
       flex-direction: column;
       align-items: center;
       gap: 6px;
-      padding: 10px 8px 44px;
+      padding: 10px 8px 64px;
       min-height: 100vh;
     }
     .pdf-page-wrap {
@@ -38,7 +37,7 @@
     .pdf-page {
       position: relative;
       background: #ffffff;
-      box-shadow: 0 2px 8px rgba(19, 32, 34, 0.11);
+      box-shadow: 0 2px 6px rgba(19, 32, 34, 0.10);
       border-radius: 8px;
       overflow: hidden;
       flex-shrink: 0;
@@ -53,7 +52,7 @@
       user-select: none;
       -webkit-user-select: none;
       opacity: 0;
-      transition: opacity 140ms ease;
+      transition: opacity 110ms ease-out;
     }
     .pdf-page img.page-img.loaded {
       opacity: 1;
@@ -81,7 +80,7 @@
       -webkit-user-select: none;
     }
 
-    /* Selectable textLayer overlaid pixel-for-pixel on top of razor-sharp native PDFium page */
+    /* Selectable textLayer overlaid pixel-for-pixel on top of native PDFium page (loaded on demand) */
     .textLayer {
       position: absolute;
       text-align: initial;
@@ -90,7 +89,6 @@
       opacity: 1;
       line-height: 1;
       -webkit-text-size-adjust: none;
-      -moz-text-size-adjust: none;
       text-size-adjust: none;
       forced-color-adjust: none;
       transform-origin: 0 0;
@@ -118,23 +116,19 @@
       background: rgba(0, 105, 114, 0.30);
       color: transparent;
     }
-    .textLayer ::-moz-selection {
-      background: rgba(0, 105, 114, 0.30);
-      color: transparent;
-    }
 
-    /* Right-Edge Draggable Fast-Scroll Handle */
+    /* Right-Edge Draggable Fast-Scroll Handle — positioned via GPU translate3d only */
     #fast-scroll-thumb {
       position: fixed;
       right: 0;
-      top: 16px;
+      top: 0;
       z-index: 30;
       width: 32px;
       height: 46px;
       border-radius: 23px 0 0 23px;
       background: #ffffff;
       color: #004f56;
-      box-shadow: -2px 2px 10px rgba(19, 32, 34, 0.20);
+      box-shadow: -2px 2px 8px rgba(19, 32, 34, 0.18);
       border: 1px solid rgba(0, 79, 86, 0.14);
       border-right: none;
       display: none;
@@ -146,12 +140,13 @@
       will-change: transform;
       transition: opacity 200ms ease, background-color 140ms ease;
       opacity: 0.92;
+      transform: translate3d(0, 16px, 0);
     }
     #fast-scroll-thumb.dragging {
       background: #006972;
       color: #ffffff;
       opacity: 1;
-      box-shadow: -3px 4px 16px rgba(0, 79, 86, 0.34);
+      box-shadow: -3px 4px 12px rgba(0, 79, 86, 0.30);
     }
     #fast-scroll-thumb.idle {
       opacity: 0.42;
@@ -160,7 +155,7 @@
     #fast-scroll-bubble {
       position: fixed;
       right: 42px;
-      top: 22px;
+      top: 0;
       z-index: 31;
       background: rgba(19, 32, 34, 0.90);
       color: #ffffff;
@@ -168,17 +163,46 @@
       font-weight: 700;
       padding: 6px 13px;
       border-radius: 999px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.20);
       pointer-events: none;
       white-space: nowrap;
       opacity: 0;
+      will-change: transform, opacity;
       transition: opacity 130ms ease;
       font-variant-numeric: tabular-nums;
       user-select: none;
       -webkit-user-select: none;
+      transform: translate3d(0, 22px, 0);
     }
     #fast-scroll-bubble.visible {
       opacity: 1;
+    }
+
+    /* Compact on-demand text-selection toggle so normal scrolling has zero PDF.js overhead */
+    #text-mode-btn {
+      position: fixed;
+      left: 14px;
+      bottom: 16px;
+      z-index: 32;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.95);
+      color: #004f56;
+      border: 1px solid rgba(0, 79, 86, 0.16);
+      padding: 8px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(19, 32, 34, 0.14);
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    #text-mode-btn.active {
+      background: #006972;
+      color: #ffffff;
+      border-color: #006972;
     }
 
     #copy-bar {
@@ -197,7 +221,7 @@
       font-size: 13.5px;
       font-weight: 700;
       border: none;
-      box-shadow: 0 8px 22px rgba(0, 79, 86, 0.35);
+      box-shadow: 0 6px 16px rgba(0, 79, 86, 0.30);
       opacity: 0;
       pointer-events: none;
       transition: opacity 160ms ease, transform 160ms ease;
@@ -230,6 +254,15 @@
   </div>
   <div id="fast-scroll-bubble">১ / ১</div>
 
+  <button id="text-mode-btn" type="button" aria-label="টেক্সট সিলেক্ট মোড চালু করুন">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 7V4h16v3"></path>
+      <path d="M9 20h6"></path>
+      <path d="M12 4v16"></path>
+    </svg>
+    <span id="text-mode-label">টেক্সট কপি</span>
+  </button>
+
   <button id="copy-bar" type="button" aria-label="সিলেক্ট করা লেখা কপি করুন">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <rect x="9" y="9" width="13" height="13" rx="2"></rect>
@@ -238,7 +271,6 @@
     <span>কপি করুন</span>
   </button>
 
-  <script src="pdf.min.js"></script>
   <script>
     (function () {
       const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
@@ -251,6 +283,8 @@
       const thumbEl = document.getElementById('fast-scroll-thumb');
       const bubbleEl = document.getElementById('fast-scroll-bubble');
       const copyBarEl = document.getElementById('copy-bar');
+      const textModeBtn = document.getElementById('text-mode-btn');
+      const textModeLabel = document.getElementById('text-mode-label');
 
       let pageMetas = [];
       let totalPages = 0;
@@ -261,15 +295,22 @@
       let loadedTextLayers = new Set();
       let textInFlight = new Set();
       let pdfTextDoc = null;
+      let textModeEnabled = false;
+      let pdfJsLoading = false;
 
+      let cachedMaxScroll = 0;
       let isDraggingThumb = false;
       let idleTimer = null;
+      let evictTimer = null;
 
       function computeTargetWidth() {
         return Math.max(280, Math.min(window.innerWidth - 16, 1080));
       }
 
-      // Copy selected text via native Android ClipboardManager
+      function refreshMaxScroll() {
+        cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      }
+
       function getSelectedPdfText() {
         const sel = window.getSelection ? window.getSelection() : null;
         return sel ? String(sel.toString() || '').trim() : '';
@@ -303,6 +344,79 @@
         copyBarEl.classList.remove('visible');
       });
 
+      // On-demand PDF.js loader: zero RAM/CPU/GC overhead unless user activates text-copy mode
+      function enableTextCopyMode() {
+        if (textModeEnabled) {
+          textModeEnabled = false;
+          textModeBtn.classList.remove('active');
+          textModeLabel.textContent = 'টেক্সট কপি';
+          loadedTextLayers.forEach(function (pNum) {
+            const slot = pageSlots[pNum - 1];
+            const txt = slot && slot.querySelector('.textLayer');
+            if (txt) txt.remove();
+          });
+          loadedTextLayers.clear();
+          return;
+        }
+
+        textModeEnabled = true;
+        textModeBtn.classList.add('active');
+
+        if (pdfTextDoc) {
+          textModeLabel.textContent = 'টেক্সট চালু';
+          mountTextAround(detectCurrentPage());
+          return;
+        }
+        if (pdfJsLoading) return;
+        pdfJsLoading = true;
+        textModeLabel.textContent = 'লোড হচ্ছে...';
+
+        function initPdfJsDoc() {
+          if (!window.pdfjsLib) {
+            pdfJsLoading = false;
+            textModeEnabled = false;
+            textModeBtn.classList.remove('active');
+            textModeLabel.textContent = 'টেক্সট কপি';
+            return;
+          }
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
+          pdfjsLib.getDocument({
+            url: '/pdf/current.pdf',
+            isEvalSupported: false,
+            disableFontFace: true
+          }).promise.then(function (doc) {
+            pdfTextDoc = doc;
+            pdfJsLoading = false;
+            if (textModeEnabled) {
+              textModeLabel.textContent = 'টেক্সট চালু';
+              mountTextAround(detectCurrentPage());
+            }
+          }).catch(function () {
+            pdfJsLoading = false;
+            textModeEnabled = false;
+            textModeBtn.classList.remove('active');
+            textModeLabel.textContent = 'টেক্সট কপি';
+          });
+        }
+
+        if (window.pdfjsLib) {
+          initPdfJsDoc();
+        } else {
+          const script = document.createElement('script');
+          script.src = 'pdf.min.js';
+          script.onload = initPdfJsDoc;
+          script.onerror = function () {
+            pdfJsLoading = false;
+            textModeEnabled = false;
+            textModeBtn.classList.remove('active');
+            textModeLabel.textContent = 'টেক্সট কপি';
+          };
+          document.body.appendChild(script);
+        }
+      }
+
+      textModeBtn.addEventListener('click', enableTextCopyMode);
+
       function detectCurrentPage() {
         if (!pageWraps.length) return 1;
         const midY = window.scrollY + window.innerHeight * 0.42;
@@ -335,12 +449,16 @@
           const ph = slot.querySelector('.page-placeholder');
           if (ph) ph.style.display = 'none';
         };
-        img.src = '/page/' + pageNum + '.webp';
+        img.onerror = function () {
+          loadedImgs.delete(pageNum);
+          img.remove();
+        };
+        img.src = '/page/' + pageNum + '.jpg';
         slot.insertBefore(img, slot.firstChild);
       }
 
       async function mountTextLayer(pageNum) {
-        if (!pdfTextDoc || loadedTextLayers.has(pageNum) || textInFlight.has(pageNum)) return;
+        if (!textModeEnabled || !pdfTextDoc || loadedTextLayers.has(pageNum) || textInFlight.has(pageNum)) return;
         if (pageNum < 1 || pageNum > totalPages) return;
         const slot = pageSlots[pageNum - 1];
         if (!slot) return;
@@ -348,6 +466,7 @@
         textInFlight.add(pageNum);
         try {
           const page = await pdfTextDoc.getPage(pageNum);
+          if (!textModeEnabled) return;
           const targetW = parseFloat(slot.style.width) || computeTargetWidth();
           const unscaledVp = page.getViewport({ scale: 1 });
           const viewport = page.getViewport({ scale: targetW / unscaledVp.width });
@@ -367,19 +486,25 @@
               textDivs: []
             }).promise;
           }
-          if (loadedImgs.has(pageNum) && !slot.querySelector('.textLayer')) {
+          if (textModeEnabled && loadedImgs.has(pageNum) && !slot.querySelector('.textLayer')) {
             slot.appendChild(textLayerDiv);
             loadedTextLayers.add(pageNum);
           }
         } catch (_) {
-          // Silently ignore text layer errors on image-only PDFs
         } finally {
           textInFlight.delete(pageNum);
         }
       }
 
+      function mountTextAround(center) {
+        if (!textModeEnabled || !pdfTextDoc) return;
+        mountTextLayer(center);
+        mountTextLayer(center + 1);
+        mountTextLayer(center - 1);
+      }
+
       function evictFarPages(center) {
-        const IMG_RADIUS = 6;
+        const IMG_RADIUS = 7;
         const TXT_RADIUS = 2;
 
         loadedImgs.forEach(function (pNum) {
@@ -415,45 +540,43 @@
         const center = detectCurrentPage();
         currentPageNum = center;
 
-        // Instant native C++ PDFium WebP images: visible page + 2 ahead + 1 behind
         mountNativeImage(center);
         mountNativeImage(center + 1);
         mountNativeImage(center - 1);
         mountNativeImage(center + 2);
-
-        // Lightweight selectable text layer for immediate visible pages
-        if (pdfTextDoc) {
-          mountTextLayer(center);
-          mountTextLayer(center + 1);
-          mountTextLayer(center - 1);
-        }
-
+        mountTextAround(center);
         evictFarPages(center);
       }
 
-      // Fast-scroll handle controls
+      function scheduleEvict() {
+        if (evictTimer) clearTimeout(evictTimer);
+        evictTimer = setTimeout(function () {
+          evictFarPages(detectCurrentPage());
+        }, 250);
+      }
+
+      // Fast-scroll handle controls (GPU translate3d, zero layout thrash)
       function getThumbTrackBounds() {
         const minTop = 14;
         const maxTop = Math.max(minTop + 1, window.innerHeight - 20 - 46);
         return { minTop: minTop, maxTop: maxTop };
       }
 
+      function positionThumb(topPx) {
+        thumbEl.style.transform = 'translate3d(0, ' + topPx + 'px, 0)';
+        bubbleEl.style.transform = 'translate3d(0, ' + (topPx + 6) + 'px, 0)';
+      }
+
       function syncThumbToScroll() {
-        if (totalPages < 2) {
-          thumbEl.style.display = 'none';
-          return;
-        }
-        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        if (maxScroll < 120) {
+        if (totalPages < 2 || cachedMaxScroll < 120) {
           thumbEl.style.display = 'none';
           return;
         }
         thumbEl.style.display = 'flex';
-        const progress = Math.max(0, Math.min(1, window.scrollY / maxScroll));
+        const progress = Math.max(0, Math.min(1, window.scrollY / cachedMaxScroll));
         const bounds = getThumbTrackBounds();
         const topPx = bounds.minTop + (bounds.maxTop - bounds.minTop) * progress;
-        thumbEl.style.top = topPx + 'px';
-        bubbleEl.style.top = (topPx + 6) + 'px';
+        positionThumb(topPx);
       }
 
       function wakeThumb() {
@@ -470,10 +593,8 @@
         const bounds = getThumbTrackBounds();
         const clampedTop = Math.max(bounds.minTop, Math.min(bounds.maxTop, clientY - 23));
         const progress = (clampedTop - bounds.minTop) / Math.max(1, bounds.maxTop - bounds.minTop);
-        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        window.scrollTo(0, progress * maxScroll);
-        thumbEl.style.top = clampedTop + 'px';
-        bubbleEl.style.top = (clampedTop + 6) + 'px';
+        window.scrollTo(0, progress * cachedMaxScroll);
+        positionThumb(clampedTop);
         currentPageNum = detectCurrentPage();
         bubbleEl.textContent = toBn(currentPageNum) + ' / ' + toBn(totalPages);
       }
@@ -496,52 +617,58 @@
         updateVisibleWindow();
       }
 
+      // Single unified Pointer Events handler (no duplicate touch events)
       thumbEl.addEventListener('pointerdown', function (e) {
         e.preventDefault();
         e.stopPropagation();
+        try { thumbEl.setPointerCapture(e.pointerId); } catch (_) {}
         startThumbDrag(e.clientY);
       });
-      window.addEventListener('pointermove', function (e) {
+      thumbEl.addEventListener('pointermove', function (e) {
         if (!isDraggingThumb) return;
         e.preventDefault();
         scrubToClientY(e.clientY);
-      }, { passive: false });
-      window.addEventListener('pointerup', endThumbDrag);
-      window.addEventListener('pointercancel', endThumbDrag);
-
-      thumbEl.addEventListener('touchstart', function (e) {
-        if (!e.touches.length) return;
-        e.preventDefault();
-        e.stopPropagation();
-        startThumbDrag(e.touches[0].clientY);
-      }, { passive: false });
-      window.addEventListener('touchmove', function (e) {
-        if (!isDraggingThumb || !e.touches.length) return;
-        e.preventDefault();
-        scrubToClientY(e.touches[0].clientY);
-      }, { passive: false });
-      window.addEventListener('touchend', endThumbDrag);
-      window.addEventListener('touchcancel', endThumbDrag);
+      });
+      thumbEl.addEventListener('pointerup', endThumbDrag);
+      thumbEl.addEventListener('pointercancel', endThumbDrag);
 
       let scrollRaf = null;
-      let settleTimer = null;
       window.addEventListener('scroll', function () {
         wakeThumb();
         if (!scrollRaf) {
           scrollRaf = requestAnimationFrame(function () {
             scrollRaf = null;
-            if (!isDraggingThumb) syncThumbToScroll();
+            if (!isDraggingThumb) {
+              syncThumbToScroll();
+              scheduleEvict();
+            }
           });
-        }
-        if (!isDraggingThumb) {
-          if (settleTimer) clearTimeout(settleTimer);
-          settleTimer = setTimeout(updateVisibleWindow, 55);
         }
       }, { passive: true });
 
-      window.addEventListener('resize', syncThumbToScroll);
+      let resizeTimer = null;
+      window.addEventListener('resize', function () {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          const targetW = computeTargetWidth();
+          for (let i = 0; i < pageSlots.length; i++) {
+            const meta = pageMetas[i];
+            const aspect = (meta.h || 1414) / Math.max(1, meta.w || 1000);
+            pageSlots[i].style.width = targetW + 'px';
+            pageSlots[i].style.height = Math.round(targetW * aspect) + 'px';
+          }
+          refreshMaxScroll();
+          syncThumbToScroll();
+        }, 120);
+      });
 
-      // 1. Instant Boot from native PdfRenderer metadata (< 15ms!)
+      window.addEventListener('pagehide', function () {
+        if (pdfTextDoc) {
+          try { pdfTextDoc.destroy(); } catch (_) {}
+          pdfTextDoc = null;
+        }
+      });
+
       function boot() {
         try {
           if (window.PdfReaderNative && typeof window.PdfReaderNative.getPdfMetaJson === 'function') {
@@ -584,24 +711,31 @@
           }
 
           pagesEl.appendChild(frag);
+          refreshMaxScroll();
           syncThumbToScroll();
           wakeThumb();
-          updateVisibleWindow();
 
-          // 2. Quietly initialize PDF.js in background ONLY for text selection/copy (zero canvas render!)
-          if (window.pdfjsLib) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js';
-            setTimeout(function () {
-              pdfjsLib.getDocument({
-                url: '/pdf/current.pdf',
-                isEvalSupported: false,
-                disableFontFace: true
-              }).promise.then(function (doc) {
-                pdfTextDoc = doc;
-                updateVisibleWindow();
-              }).catch(function () {});
-            }, 250);
+          // IntersectionObserver mounts pages continuously during scrolling/flinging
+          if ('IntersectionObserver' in window) {
+            const io = new IntersectionObserver(function (entries) {
+              if (isDraggingThumb) return;
+              for (let i = 0; i < entries.length; i++) {
+                if (entries[i].isIntersecting) {
+                  const pNum = Number(entries[i].target.dataset.pageNumber);
+                  if (pNum) {
+                    mountNativeImage(pNum);
+                    if (textModeEnabled && pdfTextDoc) mountTextLayer(pNum);
+                  }
+                }
+              }
+            }, { rootMargin: '1400px 0px 1400px 0px' });
+
+            for (let i = 0; i < pageSlots.length; i++) {
+              io.observe(pageSlots[i]);
+            }
           }
+
+          updateVisibleWindow();
         } catch (err) {
           statusEl.textContent = 'পিডিএফ লোড করতে সমস্যা হয়েছে। উপরের Google Drive বাটন ব্যবহার করুন।';
         }

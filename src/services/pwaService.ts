@@ -1,3 +1,5 @@
+import { isRunningInAndroidApk } from './nativeBridge';
+
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
   readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
@@ -8,7 +10,7 @@ let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
 const listeners = new Set<(available: boolean) => void>();
 
 export function initPwaInstallListener(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || isRunningInAndroidApk()) return;
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -49,6 +51,20 @@ export async function promptPwaInstall(): Promise<'accepted' | 'dismissed' | 'un
 
 export function registerServiceWorker(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+
+  // Inside the Android APK, assets are already local via WebViewAssetLoader;
+  // skip SW registration (and clean up any legacy SW) to prevent startup overhead & stale cache conflicts.
+  if (isRunningInAndroidApk()) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        for (const reg of regs) {
+          void reg.unregister();
+        }
+      })
+      .catch(() => {});
+    return;
+  }
 
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {

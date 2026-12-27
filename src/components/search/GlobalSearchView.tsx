@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { ChapterDefinition, PdfDocumentMeta, PdfTag, SubjectId } from '../../types';
 import { HSC_SUBJECTS, PDF_TAG_META } from '../../data/subjects';
-import { searchDocuments } from '../../utils/searchEngine';
+import { buildSearchIndex, searchWithIndex } from '../../utils/searchEngine';
 import { PdfListItem } from '../chapters/PdfListItem';
+import { SpringButton } from '../m3e/SpringButton';
 import { IconClose, IconSearch } from '../icons/Icons';
 import { toBengaliDigits } from '../../utils/bengali';
 import { triggerHaptic } from '../../physics/haptics';
@@ -16,7 +17,9 @@ interface GlobalSearchViewProps {
   onRequestDelete: (doc: PdfDocumentMeta) => void;
 }
 
-export const GlobalSearchView: React.FC<GlobalSearchViewProps> = ({
+const PAGE_SIZE = 40;
+
+export const GlobalSearchView: React.FC<GlobalSearchViewProps> = React.memo(({
   docs,
   chaptersBySubject,
   onSelectPdf,
@@ -27,16 +30,26 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = ({
   const [query, setQuery] = useState('');
   const [subjectId, setSubjectId] = useState<SubjectId | 'all'>('all');
   const [tag, setTag] = useState<PdfTag | 'all'>('all');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+
+  const deferredQuery = useDeferredValue(query);
+
+  const searchIndex = useMemo(
+    () => buildSearchIndex(docs, chaptersBySubject),
+    [docs, chaptersBySubject]
+  );
 
   const results = useMemo(
     () =>
-      searchDocuments(docs, chaptersBySubject, {
-        query,
+      searchWithIndex(searchIndex, {
+        query: deferredQuery,
         subjectId,
         tag
       }),
-    [docs, chaptersBySubject, query, subjectId, tag]
+    [searchIndex, deferredQuery, subjectId, tag]
   );
+
+  const visibleResults = useMemo(() => results.slice(0, visibleLimit), [results, visibleLimit]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -55,7 +68,10 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = ({
           className="search-pill-input"
           placeholder="যেমন: ভেক্টর, জৈব রসায়ন, কোষ বিভাজন, MCQ..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setVisibleLimit(PAGE_SIZE);
+          }}
         />
         {query ? (
           <button
@@ -63,7 +79,10 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = ({
             className="icon-btn ghost"
             style={{ width: 34, height: 34 }}
             aria-label="মুছুন"
-            onClick={() => setQuery('')}
+            onClick={() => {
+              setQuery('');
+              setVisibleLimit(PAGE_SIZE);
+            }}
           >
             <IconClose size={17} />
           </button>
@@ -79,6 +98,7 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = ({
           onChange={(e) => {
             triggerHaptic('tick');
             setSubjectId(e.target.value as SubjectId | 'all');
+            setVisibleLimit(PAGE_SIZE);
           }}
         >
           <option value="all">সব বিষয় (৯টি)</option>
@@ -96,6 +116,7 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = ({
           onChange={(e) => {
             triggerHaptic('tick');
             setTag(e.target.value as PdfTag | 'all');
+            setVisibleLimit(PAGE_SIZE);
           }}
         >
           <option value="all">সব ট্যাগ</option>
@@ -119,20 +140,33 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="connected-group">
-          {results.map((item) => (
-            <PdfListItem
-              key={item.doc.id}
-              doc={item.doc}
-              subtitlePrefix={`${item.subjectNameBn} · ${item.chapterLabelBn}`}
-              onSelect={onSelectPdf}
-              onQuickOpenDrive={onQuickOpenDrive}
-              onToggleStar={onToggleStar}
-              onRequestDelete={onRequestDelete}
-            />
-          ))}
-        </div>
+        <>
+          <div className="connected-group">
+            {visibleResults.map((item) => (
+              <PdfListItem
+                key={item.doc.id}
+                doc={item.doc}
+                subtitlePrefix={`${item.subjectNameBn} · ${item.chapterLabelBn}`}
+                onSelect={onSelectPdf}
+                onQuickOpenDrive={onQuickOpenDrive}
+                onToggleStar={onToggleStar}
+                onRequestDelete={onRequestDelete}
+              />
+            ))}
+          </div>
+          {results.length > visibleLimit ? (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+              <SpringButton
+                variant="tonal"
+                compact
+                onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+              >
+                আরো দেখুন ({toBengaliDigits(results.length - visibleLimit)}টি বাকি)
+              </SpringButton>
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   );
-};
+});

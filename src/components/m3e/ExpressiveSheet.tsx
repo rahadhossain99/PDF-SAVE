@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { IconClose } from '../icons/Icons';
 import { triggerHaptic } from '../../physics/haptics';
 
@@ -6,6 +6,7 @@ interface ExpressiveSheetProps {
   open: boolean;
   title: string;
   subtitle?: string;
+  dismissible?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }
@@ -17,9 +18,15 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
   open,
   title,
   subtitle,
+  dismissible = true,
   onClose,
   children
 }) => {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const dismissibleRef = useRef(dismissible);
+  dismissibleRef.current = dismissible;
+
   useEffect(() => {
     if (!open) return;
     triggerHaptic('sheet-open');
@@ -27,14 +34,16 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && dismissibleRef.current) {
+        onCloseRef.current();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -45,7 +54,7 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
       aria-modal="true"
       aria-label={title}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (dismissible && e.target === e.currentTarget) onClose();
       }}
     >
       <div className="sheet-surface">
@@ -61,7 +70,9 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
             type="button"
             className="icon-btn ghost"
             aria-label="বন্ধ করুন"
+            disabled={!dismissible}
             onClick={() => {
+              if (!dismissible) return;
               triggerHaptic('tick');
               onClose();
             }}

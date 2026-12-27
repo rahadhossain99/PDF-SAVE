@@ -6,10 +6,10 @@ export interface PdfValidationResult {
 }
 
 /**
- * Strictly validates that an uploaded file is a genuine PDF:
+ * Strictly validates that an uploaded file is a genuine PDF without blocking the UI thread:
  * 1. Extension or MIME check
  * 2. Binary header magic-bytes check (%PDF-)
- * 3. Computes SHA-256 fingerprint & estimates page count
+ * 3. Fast chunked page-count estimation & SHA-256 fingerprint without decoding 18MB into one V8 string
  */
 export async function validateStrictPdf(file: File): Promise<PdfValidationResult> {
   const lowerName = file.name.toLowerCase();
@@ -45,8 +45,7 @@ export async function validateStrictPdf(file: File): Promise<PdfValidationResult
 
   try {
     const headerSlice = await file.slice(0, 1024).arrayBuffer();
-    const headerBytes = new Uint8Array(headerSlice);
-    const headerText = new TextDecoder('latin1').decode(headerBytes);
+    const headerText = new TextDecoder('latin1').decode(new Uint8Array(headerSlice));
 
     if (!headerText.includes('%PDF-')) {
       return {
@@ -57,23 +56,27 @@ export async function validateStrictPdf(file: File): Promise<PdfValidationResult
       };
     }
 
-    // Estimate page count quickly for files up to 18MB
+    // Fast page-count estimate: scan up to 6MB in 512KB chunks with event-loop yields,
+    // or inspect /Pages /Count from head+tail slices for larger textbooks (zero RAM spike!)
     let pageCountEstimate: number | null = null;
-    if (file.size <= 18 * 1024 * 1024) {
+    if (file.size <= 6 * 1024 * 1024) {
       const fullBuf = await file.arrayBuffer();
-      const rawText = new TextDecoder('latin1').decode(new Uint8Array(fullBuf));
-      const matches = rawText.match(/\/Type\s*\/Page\b(?!s)/g);
-      if (matches && matches.length > 0) {
-        pageCountEstimate = matches.length;
-      }
+      pageCountEstimate = await estimatePagesChunked(new Uint8Array(fullBuf));
       const sha256 = await computeSha256(fullBuf);
       return { valid: true, pageCountEstimate, sha256 };
     }
 
-    // For very large PDFs (>18MB), hash first 512KB + size for speed
-    const sampleBuf = await file.slice(0, 512 * 1024).arrayBuffer();
-    const sha256 = await computeSha256(sampleBuf);
-    return { valid: true, pageCountEstimate: null, sha256 };
+    // For larger PDFs (>6MB): inspect first 256KB + last 256KB for /Count N in /Pages tree,
+    // and hash first 512KB + file size for fast duplicate detection without allocating full RAM
+    const headBuf = await file.slice(0, 512 * 1024).arrayBuffer();
+    const tailStart = Math.max(0, file.size - 256 * 1024);
+    const tailBuf = await file.slice(tailStart, file.size).arrayBuffer();
+    pageCountEstimate =
+      extractPagesRootCount(new Uint8Array(tailBuf)) ??
+      extractPagesRootCount(new Uint8Array(headBuf, 0, Math.min(256 * 1024, headBuf.byteLength)));
+
+    const sha256 = `${await computeSha256(headBuf)}-${file.size}`;
+    return { valid: true, pageCountEstimate, sha256 };
   } catch {
     return {
       valid: false,
@@ -82,6 +85,43 @@ export async function validateStrictPdf(file: File): Promise<PdfValidationResult
       sha256: ''
     };
   }
+}
+
+async function estimatePagesChunked(bytes: Uint8Array): Promise<number | null> {
+  const decoder = new TextDecoder('latin1');
+  const chunkSize = 512 * 1024;
+  const overlap = 24;
+  let total = 0;
+
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const start = offset > 0 ? offset - overlap : 0;
+    const end = Math.min(bytes.length, offset + chunkSize);
+    const chunkText = decoder.decode(bytes.subarray(start, end));
+    const matches = chunkText.match(/\/Type\s*\/Page\b(?!s)/g);
+    if (matches) total += matches.length;
+
+    // Yield every chunk so the UI stays responsive during multi-file uploads
+    if (end < bytes.length) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+  }
+
+  return total > 0 ? total : extractPagesRootCount(bytes.subarray(Math.max(0, bytes.length - 128 * 1024)));
+}
+
+function extractPagesRootCount(bytes: Uint8Array): number | null {
+  const text = new TextDecoder('latin1').decode(bytes);
+  // Look for /Type /Pages ... /Count N (or /Count N ... /Type /Pages)
+  const regex = /\/Type\s*\/Pages\b[\s\S]{0,200}?\/Count\s+(\d+)|\/Count\s+(\d+)[\s\S]{0,200}?\/Type\s*\/Pages\b/g;
+  let maxCount = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const num = Number(match[1] || match[2]);
+    if (Number.isFinite(num) && num > maxCount && num < 50000) {
+      maxCount = num;
+    }
+  }
+  return maxCount > 0 ? maxCount : null;
 }
 
 async function computeSha256(buffer: ArrayBuffer): Promise<string> {

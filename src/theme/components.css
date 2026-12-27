@@ -37,9 +37,8 @@
   position: sticky;
   top: 0;
   z-index: 30;
-  background: color-mix(in srgb, var(--md-surface) 88%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--md-surface);
+  contain: layout style;
   margin: -12px -16px 14px;
   padding: calc(14px + var(--md-safe-top)) 16px 12px;
   border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
@@ -143,8 +142,9 @@
   margin: 12px -16px 0;
   padding: 2px 16px 4px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
   scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
 }
 
 .subject-rail-wrap::-webkit-scrollbar {
@@ -321,14 +321,12 @@
   position: relative;
   overflow: hidden;
   transition:
-    transform 240ms var(--md-ease-spatial),
-    border-radius 240ms var(--md-ease-spatial),
+    transform 220ms var(--md-ease-spatial),
     background-color 180ms var(--md-ease-effects);
 }
 
 .m3e-btn:active {
   transform: scale(0.96);
-  border-radius: var(--md-shape-md);
 }
 
 .m3e-btn.filled {
@@ -389,10 +387,11 @@
   gap: 12px;
   text-align: left;
   width: 100%;
+  content-visibility: auto;
+  contain-intrinsic-size: 74px;
   transition:
     background-color 180ms var(--md-ease-effects),
-    border-radius 260ms var(--md-ease-spatial),
-    transform 220ms var(--md-ease-spatial);
+    transform 200ms var(--md-ease-spatial);
   position: relative;
   overflow: hidden;
 }
@@ -417,7 +416,6 @@
 
 .connected-item:active {
   transform: scale(0.992);
-  border-radius: var(--md-shape-xl);
 }
 
 .connected-item.selected {
@@ -628,7 +626,8 @@
   border-radius: var(--md-shape-full);
   background: var(--md-nav-surface);
   border: 1px solid color-mix(in srgb, var(--md-outline-variant) 65%, transparent);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  contain: layout style;
 }
 
 .nav-item-btn {
@@ -731,13 +730,13 @@
   color: var(--md-on-primary);
   font-size: 0.92rem;
   font-weight: 700;
-  box-shadow: 0 6px 22px color-mix(in srgb, var(--md-primary) 32%, transparent);
-  transition: transform 260ms var(--md-ease-spatial), border-radius 260ms var(--md-ease-spatial);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--md-primary) 28%, transparent);
+  contain: layout style;
+  transition: transform 220ms var(--md-ease-spatial);
 }
 
 .m3e-fab:active {
   transform: scale(0.94);
-  border-radius: var(--md-shape-full);
 }
 
 @media (min-width: 840px) {
@@ -812,6 +811,7 @@
 .sheet-body {
   padding: 18px 20px calc(22px + var(--md-safe-bottom));
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1024,23 +1024,19 @@
 .m3e-switch-thumb {
   position: absolute;
   top: 50%;
-  left: 5px;
-  width: 16px;
-  height: 16px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--md-shape-full);
   background: var(--md-outline);
-  transform: translateY(-50%);
+  transform: translate3d(0, -50%, 0) scale(0.73);
   transition:
-    left 260ms var(--md-ease-spatial),
-    width 220ms var(--md-ease-spatial),
-    height 220ms var(--md-ease-spatial),
+    transform 240ms var(--md-ease-spatial),
     background-color 180ms var(--md-ease-effects);
 }
 
 .m3e-switch.on .m3e-switch-thumb {
-  left: 24px;
-  width: 22px;
-  height: 22px;
+  transform: translate3d(20px, -50%, 0) scale(1);
   background: var(--md-on-primary);
 }
 

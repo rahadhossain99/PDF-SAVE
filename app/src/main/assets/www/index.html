@@ -17,16 +17,31 @@
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>অধ্যায় — HSC PDF লাইব্রেরি</title>
 
-    <!-- Bengali Multi-Script Typography (Noto Sans Bengali, Anek Bangla, Mina) + Google Sans Flex / Plus Jakarta Sans -->
+    <!-- Synchronously tag Android APK WebView before first paint (zero safe-area layout shift) -->
+    <script>
+      if (window.AndroidPdfBridge) {
+        document.documentElement.classList.add('in-android-apk');
+      }
+    </script>
+
+    <!-- Non-blocking Bengali Typography (never stalls First Contentful Paint offline or in WebView) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600;700&family=Mina:wght@400;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
-    <script type="module" crossorigin src="./assets/index-D8CRYA95.js"></script>
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600;700&family=Mina:wght@400;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <script type="module" crossorigin src="./assets/index-DoU_1Uyf.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/vendor-cxkclgJA.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BKBev6MG.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-DbqlersY.css">
   </head>
   <body>
     <div id="root"></div>

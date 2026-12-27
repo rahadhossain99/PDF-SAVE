@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState
+} from 'react';
 import { BengaliFontId, ColorMode, PaletteId, UserPreferences } from '../types';
 import { getPaletteById } from '../data/palettes';
 import { setHapticsEnabled } from '../physics/haptics';
@@ -54,7 +62,7 @@ function loadInitialPrefs(): UserPreferences {
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [prefs, setPrefs] = useState<UserPreferences>(loadInitialPrefs);
 
-  const updatePrefs = (patch: Partial<UserPreferences>) => {
+  const updatePrefs = useCallback((patch: Partial<UserPreferences>) => {
     setPrefs((prev) => {
       const next = { ...prev, ...patch };
       try {
@@ -64,9 +72,14 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       return next;
     });
-  };
+  }, []);
 
-  useEffect(() => {
+  const setPalette = useCallback((paletteId: PaletteId) => updatePrefs({ paletteId }), [updatePrefs]);
+  const setColorMode = useCallback((colorMode: ColorMode) => updatePrefs({ colorMode }), [updatePrefs]);
+  const setFont = useCallback((fontId: BengaliFontId) => updatePrefs({ fontId }), [updatePrefs]);
+
+  // Apply color tokens synchronously before first paint (prevents dark/palette FOUC)
+  useLayoutEffect(() => {
     const palette = getPaletteById(prefs.paletteId);
     const tokens = prefs.colorMode === 'dark' ? palette.dark : palette.light;
     const root = document.documentElement;
@@ -108,9 +121,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.style.setProperty('--md-error-container', tokens.errorContainer);
     root.style.setProperty('--md-on-error-container', tokens.onErrorContainer);
 
-    const fontStack = FONT_STACKS[prefs.fontId] || FONT_STACKS.noto;
-    root.style.setProperty('--md-font-bengali', fontStack.body);
-    root.style.setProperty('--md-font-display', fontStack.display);
     root.dataset.themeMode = prefs.colorMode;
 
     const metaTheme = document.getElementById('theme-color-meta');
@@ -118,19 +128,42 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       metaTheme.setAttribute('content', tokens.surface);
     }
 
+    if (window.AndroidPdfBridge?.setStatusBarThemeWithSurface) {
+      try {
+        window.AndroidPdfBridge.setStatusBarThemeWithSurface(
+          prefs.colorMode === 'dark',
+          tokens.surface
+        );
+      } catch {
+        // Ignore bridge errors
+      }
+    }
+  }, [prefs.paletteId, prefs.colorMode]);
+
+  useLayoutEffect(() => {
+    const fontStack = FONT_STACKS[prefs.fontId] || FONT_STACKS.noto;
+    const root = document.documentElement;
+    root.style.setProperty('--md-font-bengali', fontStack.body);
+    root.style.setProperty('--md-font-display', fontStack.display);
+  }, [prefs.fontId]);
+
+  useEffect(() => {
     setHapticsEnabled(prefs.hapticsEnabled);
+  }, [prefs.hapticsEnabled]);
+
+  useEffect(() => {
     setAcousticsEnabled(prefs.acousticsEnabled);
-  }, [prefs]);
+  }, [prefs.acousticsEnabled]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       prefs,
       updatePrefs,
-      setPalette: (paletteId) => updatePrefs({ paletteId }),
-      setColorMode: (colorMode) => updatePrefs({ colorMode }),
-      setFont: (fontId) => updatePrefs({ fontId })
+      setPalette,
+      setColorMode,
+      setFont
     }),
-    [prefs]
+    [prefs, updatePrefs, setPalette, setColorMode, setFont]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

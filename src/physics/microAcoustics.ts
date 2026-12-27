@@ -4,9 +4,13 @@
  */
 let acousticsEnabled = false;
 let audioCtx: AudioContext | null = null;
+let lastSoundAt = 0;
 
 export function setAcousticsEnabled(enabled: boolean): void {
   acousticsEnabled = enabled;
+  if (!enabled && audioCtx && audioCtx.state === 'running') {
+    audioCtx.suspend().catch(() => {});
+  }
 }
 
 function getContext(): AudioContext | null {
@@ -20,12 +24,18 @@ function getContext(): AudioContext | null {
   }
   if (audioCtx.state === 'suspended') {
     audioCtx.resume().catch(() => {});
+    // Skip scheduling while suspended so queued sounds don't pop/clip on resume
+    return null;
   }
   return audioCtx;
 }
 
 export function playMicroSound(kind: 'tick' | 'confirm' | 'pop' | 'error'): void {
   if (!acousticsEnabled) return;
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (nowMs - lastSoundAt < 30) return;
+  lastSoundAt = nowMs;
+
   const ctx = getContext();
   if (!ctx) return;
 
@@ -35,6 +45,14 @@ export function playMicroSound(kind: 'tick' | 'confirm' | 'pop' | 'error'): void
     const gain = ctx.createGain();
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
 
     if (kind === 'tick') {
       osc.type = 'sine';

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { SubjectId } from '../../types';
 import { HSC_SUBJECTS } from '../../data/subjects';
 import { IconGrid, SubjectIcon } from '../icons/Icons';
@@ -14,7 +14,7 @@ interface SubjectRailProps {
   totalPdfs: number;
 }
 
-export const SubjectRail: React.FC<SubjectRailProps> = ({
+export const SubjectRail: React.FC<SubjectRailProps> = React.memo(({
   selectedSubject,
   onSelectSubject,
   countsBySubject,
@@ -22,6 +22,14 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
 }) => {
   const { prefs } = useTheme();
   const isDark = prefs.colorMode === 'dark';
+  const railRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const activeBtn = railRef.current?.querySelector('.subject-pill.active') as HTMLElement | null;
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [selectedSubject]);
 
   const handlePick = (id: SubjectId | 'overview') => {
     if (id !== selectedSubject) {
@@ -32,7 +40,7 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
   };
 
   return (
-    <div className="subject-rail-wrap" role="tablist" aria-label="বিষয় নির্বাচন">
+    <div className="subject-rail-wrap" role="tablist" aria-label="বিষয় নির্বাচন" ref={railRef}>
       <div className="subject-rail">
         <button
           type="button"
@@ -85,4 +93,4 @@ export const SubjectRail: React.FC<SubjectRailProps> = ({
       </div>
     </div>
   );
-};
+});

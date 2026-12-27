@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChapterDefinition, PdfDocumentMeta, SubjectId } from '../../types';
 import { getSubjectById } from '../../data/subjects';
 import { PdfListItem } from '../chapters/PdfListItem';
+import { SpringButton } from '../m3e/SpringButton';
 import { toBengaliDigits } from '../../utils/bengali';
 import { triggerHaptic } from '../../physics/haptics';
 
@@ -15,8 +16,9 @@ interface SavedAndRecentViewProps {
 }
 
 type SavedTabMode = 'starred' | 'recent' | 'unread';
+const PAGE_SIZE = 40;
 
-export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = ({
+export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = React.memo(({
   docs,
   chaptersBySubject,
   onSelectPdf,
@@ -25,6 +27,18 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = ({
   onRequestDelete
 }) => {
   const [mode, setMode] = useState<SavedTabMode>('starred');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+
+  // O(1) chapter lookup map
+  const chapterMap = useMemo(() => {
+    const map = new Map<string, ChapterDefinition>();
+    for (const list of Object.values(chaptersBySubject)) {
+      for (const ch of list) {
+        map.set(ch.id, ch);
+      }
+    }
+    return map;
+  }, [chaptersBySubject]);
 
   const starredDocs = useMemo(
     () => docs.filter((d) => d.isStarred).sort((a, b) => b.updatedAt - a.updatedAt),
@@ -47,12 +61,11 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = ({
 
   const activeList =
     mode === 'starred' ? starredDocs : mode === 'recent' ? recentDocs : unreadDocs;
+  const visibleList = useMemo(() => activeList.slice(0, visibleLimit), [activeList, visibleLimit]);
 
   const getContextLabel = (doc: PdfDocumentMeta) => {
     const sub = getSubjectById(doc.subjectId);
-    const ch = (chaptersBySubject[doc.subjectId] || sub.chapters).find(
-      (c) => c.id === doc.chapterId
-    );
+    const ch = chapterMap.get(doc.chapterId);
     return `${sub.shortNameBn}${ch ? ` · ${ch.ordinalBn}` : ''}`;
   };
 
@@ -73,6 +86,7 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = ({
           onClick={() => {
             triggerHaptic('tick');
             setMode('starred');
+            setVisibleLimit(PAGE_SIZE);
           }}
         >
           স্টার করা ({toBengaliDigits(starredDocs.length)})
@@ -83,6 +97,7 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = ({
           onClick={() => {
             triggerHaptic('tick');
             setMode('recent');
+            setVisibleLimit(PAGE_SIZE);
           }}
         >
           সাম্প্রতিক ({toBengaliDigits(recentDocs.length)})
@@ -93,6 +108,7 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = ({
           onClick={() => {
             triggerHaptic('tick');
             setMode('unread');
+            setVisibleLimit(PAGE_SIZE);
           }}
         >
           অপঠিত ({toBengaliDigits(unreadDocs.length)})
@@ -113,20 +129,33 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = ({
           </p>
         </div>
       ) : (
-        <div className="connected-group">
-          {activeList.map((doc) => (
-            <PdfListItem
-              key={doc.id}
-              doc={doc}
-              subtitlePrefix={getContextLabel(doc)}
-              onSelect={onSelectPdf}
-              onQuickOpenDrive={onQuickOpenDrive}
-              onToggleStar={onToggleStar}
-              onRequestDelete={onRequestDelete}
-            />
-          ))}
-        </div>
+        <>
+          <div className="connected-group">
+            {visibleList.map((doc) => (
+              <PdfListItem
+                key={doc.id}
+                doc={doc}
+                subtitlePrefix={getContextLabel(doc)}
+                onSelect={onSelectPdf}
+                onQuickOpenDrive={onQuickOpenDrive}
+                onToggleStar={onToggleStar}
+                onRequestDelete={onRequestDelete}
+              />
+            ))}
+          </div>
+          {activeList.length > visibleLimit ? (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+              <SpringButton
+                variant="tonal"
+                compact
+                onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+              >
+                আরো দেখুন ({toBengaliDigits(activeList.length - visibleLimit)}টি বাকি)
+              </SpringButton>
+            </div>
+          ) : null}
+        </>
       )}
     </div>
   );
-};
+});

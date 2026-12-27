@@ -16,6 +16,11 @@ interface SpringButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement
   haptic?: 'tap' | 'confirm' | 'tick';
 }
 
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export const SpringButton: React.FC<SpringButtonProps> = ({
   variant = 'filled',
   compact = false,
@@ -29,16 +34,14 @@ export const SpringButton: React.FC<SpringButtonProps> = ({
   const [ripples, setRipples] = useState<RippleItem[]>([]);
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const size = Math.max(rect.width, rect.height) * 0.85;
-    const x = e.clientX ? e.clientX - rect.left - size / 2 : rect.width / 2 - size / 2;
-    const y = e.clientY ? e.clientY - rect.top - size / 2 : rect.height / 2 - size / 2;
-    const id = Date.now() + Math.random();
-
-    setRipples((prev) => [...prev.slice(-2), { id, x, y, size }]);
-    window.setTimeout(() => {
-      setRipples((prev) => prev.filter((r) => r.id !== id));
-    }, 460);
+    if (!prefersReducedMotion()) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height) * 0.85;
+      const x = e.clientX ? e.clientX - rect.left - size / 2 : rect.width / 2 - size / 2;
+      const y = e.clientY ? e.clientY - rect.top - size / 2 : rect.height / 2 - size / 2;
+      const id = Date.now() + Math.random();
+      setRipples((prev) => [...prev.slice(-1), { id, x, y, size }]);
+    }
 
     triggerHaptic(haptic);
     playMicroSound(haptic === 'confirm' ? 'confirm' : 'tick');
@@ -56,6 +59,7 @@ export const SpringButton: React.FC<SpringButtonProps> = ({
         <span
           key={r.id}
           className="m3e-ripple-span"
+          onAnimationEnd={() => setRipples((prev) => prev.filter((item) => item.id !== r.id))}
           style={{
             left: r.x,
             top: r.y,

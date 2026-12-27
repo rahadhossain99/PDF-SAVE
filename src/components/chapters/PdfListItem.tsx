@@ -13,15 +13,16 @@ import { triggerHaptic } from '../../physics/haptics';
 
 interface PdfListItemProps {
   doc: PdfDocumentMeta;
+  chapterId?: string;
   serialNumber?: number;
   subtitlePrefix?: string;
   isDragging?: boolean;
   isDragTarget?: boolean;
   draggableRow?: boolean;
-  onDragStartRow?: () => void;
-  onDragOverRow?: () => void;
-  onDragEndRow?: () => void;
-  onTouchStartRow?: (e: React.TouchEvent<HTMLDivElement>) => void;
+  onDragStartId?: (chapterId: string, docId: string) => void;
+  onDragOverId?: (chapterId: string, docId: string) => void;
+  onDragEndId?: (chapterId: string) => void;
+  onTouchStartId?: (chapterId: string, docId: string, e: React.TouchEvent<HTMLDivElement>) => void;
   onTouchMoveRow?: (e: React.TouchEvent<HTMLDivElement>) => void;
   onTouchEndRow?: () => void;
   onSelect: (doc: PdfDocumentMeta) => void;
@@ -30,17 +31,18 @@ interface PdfListItemProps {
   onRequestDelete: (doc: PdfDocumentMeta) => void;
 }
 
-export const PdfListItem: React.FC<PdfListItemProps> = ({
+export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
   doc,
+  chapterId,
   serialNumber,
   subtitlePrefix,
   isDragging = false,
   isDragTarget = false,
   draggableRow = false,
-  onDragStartRow,
-  onDragOverRow,
-  onDragEndRow,
-  onTouchStartRow,
+  onDragStartId,
+  onDragOverId,
+  onDragEndId,
+  onTouchStartId,
   onTouchMoveRow,
   onTouchEndRow,
   onSelect,
@@ -60,17 +62,21 @@ export const PdfListItem: React.FC<PdfListItemProps> = ({
       tabIndex={0}
       draggable={draggableRow}
       onDragStart={(e) => {
-        if (!draggableRow) return;
+        if (!draggableRow || !chapterId) return;
         e.dataTransfer.effectAllowed = 'move';
-        onDragStartRow?.();
+        onDragStartId?.(chapterId, doc.id);
       }}
       onDragOver={(e) => {
-        if (!draggableRow) return;
+        if (!draggableRow || !chapterId) return;
         e.preventDefault();
-        onDragOverRow?.();
+        onDragOverId?.(chapterId, doc.id);
       }}
-      onDragEnd={() => onDragEndRow?.()}
-      onTouchStart={onTouchStartRow}
+      onDragEnd={() => {
+        if (chapterId) onDragEndId?.(chapterId);
+      }}
+      onTouchStart={
+        onTouchStartId && chapterId ? (e) => onTouchStartId(chapterId, doc.id, e) : undefined
+      }
       onTouchMove={onTouchMoveRow}
       onTouchEnd={onTouchEndRow}
       onTouchCancel={onTouchEndRow}
@@ -162,4 +168,4 @@ export const PdfListItem: React.FC<PdfListItemProps> = ({
       </div>
     </div>
   );
-};
+});

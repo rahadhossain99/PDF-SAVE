@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PdfDocumentMeta } from '../../types';
 import { getPdfBlob } from '../../db/indexedDb';
 import { LoadingIndicator } from '../m3e/LoadingIndicator';
@@ -20,32 +20,65 @@ export const InAppPdfViewer: React.FC<InAppPdfViewerProps> = ({
 }) => {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
+  const docId = doc?.id ?? null;
+
+  // Separate effect for Escape key & body scroll lock so unrelated App re-renders never reload the PDF
   useEffect(() => {
-    if (!doc) return;
-    let activeUrl: string | null = null;
-    setLoading(true);
-
-    getPdfBlob(doc.id).then((blob) => {
-      if (blob) {
-        activeUrl = URL.createObjectURL(blob);
-        setBlobUrl(activeUrl);
-      } else {
-        setBlobUrl(null);
-      }
-      setLoading(false);
-    });
+    if (!docId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [docId]);
+
+  // Load PDF blob strictly when docId changes; guard against async race / Blob URL leak
+  useEffect(() => {
+    if (!docId) {
+      setBlobUrl(null);
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    let activeUrl: string | null = null;
+    setLoading(true);
+    setBlobUrl(null);
+
+    getPdfBlob(docId)
+      .then((blob) => {
+        if (cancelled) return;
+        if (blob) {
+          activeUrl = URL.createObjectURL(blob);
+          setBlobUrl(activeUrl);
+        } else {
+          setBlobUrl(null);
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setBlobUrl(null);
+        setLoading(false);
+      });
 
     return () => {
-      window.removeEventListener('keydown', onKey);
-      if (activeUrl) URL.revokeObjectURL(activeUrl);
+      cancelled = true;
+      if (activeUrl) {
+        URL.revokeObjectURL(activeUrl);
+        activeUrl = null;
+      }
     };
-  }, [doc, onClose]);
+  }, [docId]);
 
   if (!doc) return null;
 

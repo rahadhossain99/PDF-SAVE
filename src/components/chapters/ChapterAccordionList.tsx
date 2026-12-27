@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChapterDefinition, PdfDocumentMeta, PdfTag, SubjectDefinition } from '../../types';
 import { PDF_TAG_META } from '../../data/subjects';
 import {
@@ -27,7 +27,7 @@ interface ChapterAccordionListProps {
   onAddCustomChapter: (subjectId: SubjectDefinition['id'], titleBn: string) => Promise<void>;
 }
 
-export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
+export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.memo(({
   subject,
   chapters,
   docs,
@@ -53,8 +53,35 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
     draggingId: string;
     overId: string | null;
   } | null>(null);
+  const dragStateRef = useRef(dragState);
+  dragStateRef.current = dragState;
+
   const longPressTimerRef = useRef<number | null>(null);
+  const touchMoveRafRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number>(0);
+
+  // Clean up timers & rAF on unmount
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+      if (touchMoveRafRef.current !== null) {
+        cancelAnimationFrame(touchMoveRafRef.current);
+      }
+    };
+  }, []);
+
+  // Single-pass tag counts and chapter coverage set
+  const { tagCounts, coveredChapterIds } = useMemo(() => {
+    const counts: Partial<Record<PdfTag, number>> = {};
+    const covered = new Set<string>();
+    for (const d of docs) {
+      counts[d.tag] = (counts[d.tag] || 0) + 1;
+      covered.add(d.chapterId);
+    }
+    return { tagCounts: counts, coveredChapterIds: covered };
+  }, [docs]);
 
   const docsByChapter = useMemo(() => {
     const map: Record<string, PdfDocumentMeta[]> = {};
@@ -69,6 +96,9 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
     return map;
   }, [docs, activeTag]);
 
+  const docsByChapterRef = useRef(docsByChapter);
+  docsByChapterRef.current = docsByChapter;
+
   const sortedChapters = useMemo(
     () => [...chapters].sort((a, b) => a.order - b.order),
     [chapters]
@@ -79,89 +109,136 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
     return sortedChapters.filter((ch) => (docsByChapter[ch.id]?.length || 0) > 0);
   }, [sortedChapters, docsByChapter, prefs.showEmptyChapters]);
 
-  const coveredCount = useMemo(
-    () => sortedChapters.filter((ch) => docs.some((d) => d.chapterId === ch.id)).length,
-    [sortedChapters, docs]
-  );
+  const coveredCount = useMemo(() => {
+    let count = 0;
+    for (const ch of sortedChapters) {
+      if (coveredChapterIds.has(ch.id)) count += 1;
+    }
+    return count;
+  }, [sortedChapters, coveredChapterIds]);
 
-  const toggleCollapse = (chapterId: string) => {
+  const toggleCollapse = useCallback((chapterId: string) => {
     triggerHaptic('tick');
     setCollapsedIds((prev) => ({ ...prev, [chapterId]: !prev[chapterId] }));
-  };
+  }, []);
 
-  const commitReorder = async (chapterId: string, sourceId: string, targetId: string) => {
-    if (sourceId === targetId) return;
-    const list = docsByChapter[chapterId] || [];
-    const ids = list.map((d) => d.id);
-    const fromIdx = ids.indexOf(sourceId);
-    const toIdx = ids.indexOf(targetId);
-    if (fromIdx === -1 || toIdx === -1) return;
+  const commitReorder = useCallback(
+    async (chapterId: string, sourceId: string, targetId: string) => {
+      if (sourceId === targetId) return;
+      const list = docsByChapterRef.current[chapterId] || [];
+      const ids = list.map((d) => d.id);
+      const fromIdx = ids.indexOf(sourceId);
+      const toIdx = ids.indexOf(targetId);
+      if (fromIdx === -1 || toIdx === -1) return;
 
-    const nextIds = [...ids];
-    const [moved] = nextIds.splice(fromIdx, 1);
-    nextIds.splice(toIdx, 0, moved);
-    triggerHaptic('confirm');
-    await onReorderChapterPdfs(chapterId, nextIds);
-  };
+      const nextIds = [...ids];
+      const [moved] = nextIds.splice(fromIdx, 1);
+      nextIds.splice(toIdx, 0, moved);
+      triggerHaptic('confirm');
+      await onReorderChapterPdfs(chapterId, nextIds);
+    },
+    [onReorderChapterPdfs]
+  );
 
-  const clearLongPress = () => {
+  const clearLongPress = useCallback(() => {
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
-  };
+  }, []);
 
-  const handleTouchStartRow = (
-    chapterId: string,
-    docId: string,
-    e: React.TouchEvent<HTMLDivElement>
-  ) => {
-    if (activeTag !== 'all') return; // Reorder only when viewing full chapter list
-    const list = docsByChapter[chapterId] || [];
-    if (list.length < 2) return;
+  const handleDragStartId = useCallback((chapterId: string, docId: string) => {
+    setDragState({ chapterId, draggingId: docId, overId: docId });
+  }, []);
 
-    touchStartYRef.current = e.touches[0]?.clientY || 0;
-    clearLongPress();
-    longPressTimerRef.current = window.setTimeout(() => {
-      triggerHaptic('long-press');
-      setDragState({ chapterId, draggingId: docId, overId: docId });
-    }, 260);
-  };
+  // Bail out when overId hasn't changed to prevent 60Hz full-list re-renders during drag
+  const handleDragOverId = useCallback((chapterId: string, docId: string) => {
+    setDragState((prev) => {
+      if (!prev || prev.chapterId !== chapterId || prev.overId === docId) return prev;
+      return { ...prev, overId: docId };
+    });
+  }, []);
 
-  const handleTouchMoveRow = (e: React.TouchEvent<HTMLDivElement>) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-
-    if (!dragState) {
-      // Cancel long-press if user is just scrolling normally
-      if (Math.abs(touch.clientY - touchStartYRef.current) > 12) {
-        clearLongPress();
+  const handleDragEndId = useCallback(
+    async (chapterId: string) => {
+      const current = dragStateRef.current;
+      setDragState(null);
+      if (
+        current &&
+        current.chapterId === chapterId &&
+        current.overId &&
+        current.overId !== current.draggingId
+      ) {
+        await commitReorder(chapterId, current.draggingId, current.overId);
       }
-      return;
-    }
+    },
+    [commitReorder]
+  );
 
-    // Active drag: find which sibling PDF row is under the finger
-    const el = document.elementFromPoint(touch.clientX, touch.clientY);
-    const rowEl = el?.closest('[data-pdf-id]') as HTMLElement | null;
-    const targetId = rowEl?.getAttribute('data-pdf-id');
-    if (targetId && targetId !== dragState.overId) {
-      const list = docsByChapter[dragState.chapterId] || [];
-      if (list.some((d) => d.id === targetId)) {
-        triggerHaptic('tick');
-        setDragState((prev) => (prev ? { ...prev, overId: targetId } : null));
+  const handleTouchStartId = useCallback(
+    (chapterId: string, docId: string, e: React.TouchEvent<HTMLDivElement>) => {
+      if (activeTag !== 'all') return;
+      const list = docsByChapterRef.current[chapterId] || [];
+      if (list.length < 2) return;
+
+      touchStartYRef.current = e.touches[0]?.clientY || 0;
+      clearLongPress();
+      longPressTimerRef.current = window.setTimeout(() => {
+        triggerHaptic('long-press');
+        setDragState({ chapterId, draggingId: docId, overId: docId });
+      }, 260);
+    },
+    [activeTag, clearLongPress]
+  );
+
+  const handleTouchMoveRow = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      const touch = e.touches[0];
+      if (!touch) return;
+
+      const currentDrag = dragStateRef.current;
+      if (!currentDrag) {
+        if (Math.abs(touch.clientY - touchStartYRef.current) > 12) {
+          clearLongPress();
+        }
+        return;
       }
-    }
-  };
 
-  const handleTouchEndRow = async () => {
+      const clientX = touch.clientX;
+      const clientY = touch.clientY;
+      if (touchMoveRafRef.current !== null) return;
+
+      touchMoveRafRef.current = requestAnimationFrame(() => {
+        touchMoveRafRef.current = null;
+        const active = dragStateRef.current;
+        if (!active) return;
+        const el = document.elementFromPoint(clientX, clientY);
+        const rowEl = el?.closest('[data-pdf-id]') as HTMLElement | null;
+        const targetId = rowEl?.getAttribute('data-pdf-id');
+        if (targetId && targetId !== active.overId) {
+          const list = docsByChapterRef.current[active.chapterId] || [];
+          if (list.some((d) => d.id === targetId)) {
+            triggerHaptic('tick');
+            setDragState((prev) =>
+              !prev || prev.overId === targetId ? prev : { ...prev, overId: targetId }
+            );
+          }
+        }
+      });
+    },
+    [clearLongPress]
+  );
+
+  const handleTouchEndRow = useCallback(async () => {
     clearLongPress();
-    if (!dragState) return;
-    const { chapterId, draggingId, overId } = dragState;
+    const current = dragStateRef.current;
+    if (!current) return;
+    const { chapterId, draggingId, overId } = current;
     setDragState(null);
     if (overId && overId !== draggingId) {
       await commitReorder(chapterId, draggingId, overId);
     }
-  };
+  }, [clearLongPress, commitReorder]);
 
   const handleCreateChapter = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -249,7 +326,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
             সব ({toBengaliDigits(docs.length)})
           </button>
           {(Object.keys(PDF_TAG_META) as PdfTag[]).map((tagKey) => {
-            const count = docs.filter((d) => d.tag === tagKey).length;
+            const count = tagCounts[tagKey] || 0;
             if (count === 0) return null;
             return (
               <button
@@ -370,6 +447,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
                           <PdfListItem
                             key={doc.id}
                             doc={doc}
+                            chapterId={chapter.id}
                             serialNumber={idx + 1}
                             draggableRow={canReorder}
                             isDragging={dragState?.draggingId === doc.id}
@@ -378,36 +456,10 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
                               dragState?.overId === doc.id &&
                               dragState?.draggingId !== doc.id
                             }
-                            onDragStartRow={() =>
-                              setDragState({
-                                chapterId: chapter.id,
-                                draggingId: doc.id,
-                                overId: doc.id
-                              })
-                            }
-                            onDragOverRow={() => {
-                              if (dragState && dragState.chapterId === chapter.id) {
-                                setDragState((prev) =>
-                                  prev ? { ...prev, overId: doc.id } : null
-                                );
-                              }
-                            }}
-                            onDragEndRow={async () => {
-                              if (
-                                dragState &&
-                                dragState.chapterId === chapter.id &&
-                                dragState.overId &&
-                                dragState.overId !== dragState.draggingId
-                              ) {
-                                await commitReorder(
-                                  chapter.id,
-                                  dragState.draggingId,
-                                  dragState.overId
-                                );
-                              }
-                              setDragState(null);
-                            }}
-                            onTouchStartRow={(e) => handleTouchStartRow(chapter.id, doc.id, e)}
+                            onDragStartId={handleDragStartId}
+                            onDragOverId={handleDragOverId}
+                            onDragEndId={handleDragEndId}
+                            onTouchStartId={handleTouchStartId}
                             onTouchMoveRow={handleTouchMoveRow}
                             onTouchEndRow={handleTouchEndRow}
                             onSelect={onSelectPdf}
@@ -488,4 +540,4 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = ({
       </div>
     </div>
   );
-};
+});

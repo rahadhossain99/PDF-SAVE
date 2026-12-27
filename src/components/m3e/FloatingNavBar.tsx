@@ -8,7 +8,7 @@ interface FloatingNavBarProps {
   activeTab: ActiveTab;
   onChangeTab: (tab: ActiveTab) => void;
   onOpenUpload: () => void;
-  totalPdfs: number;
+  totalPdfs?: number;
 }
 
 const NAV_ITEMS: { id: ActiveTab; labelBn: string }[] = [
@@ -31,7 +31,7 @@ function renderNavIcon(id: ActiveTab, active: boolean) {
   }
 }
 
-export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
+export const FloatingNavBar: React.FC<FloatingNavBarProps> = React.memo(({
   activeTab,
   onChangeTab,
   onOpenUpload
@@ -112,4 +112,4 @@ export const FloatingNavBar: React.FC<FloatingNavBarProps> = ({
       </div>
     </>
   );
-};
+});

@@ -45,6 +45,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
   onSavePdfsBatch
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const prevOpenRef = useRef(false);
 
   const [subjectId, setSubjectId] = useState<SubjectId>(initialSubjectId);
   const [chapterId, setChapterId] = useState<string>(initialChapterId || '');
@@ -61,8 +62,11 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
 
   const chapters = chaptersBySubject[subjectId] || [];
 
+  // Only reset form when sheet transitions from closed -> open (prevents wiping queued items on background updates)
   useEffect(() => {
-    if (open) {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (open && !wasOpen) {
       setSubjectId(initialSubjectId);
       const list = chaptersBySubject[initialSubjectId] || [];
       setChapterId(
@@ -91,6 +95,14 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
     setErrorMsg(null);
     setValidating(true);
 
+    const seenHashes = new Set<string>();
+    for (const d of existingDocs) {
+      if (d.sha256) seenHashes.add(d.sha256);
+    }
+    for (const q of queuedItems) {
+      if (q.sha256) seenHashes.add(q.sha256);
+    }
+
     const accepted: QueuedPdfUploadItem[] = [];
     let rejectedCount = 0;
 
@@ -100,7 +112,8 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
         rejectedCount += 1;
         continue;
       }
-      const dup = existingDocs.some((d) => d.sha256 && d.sha256 === check.sha256);
+      const dup = Boolean(check.sha256 && seenHashes.has(check.sha256));
+      if (check.sha256) seenHashes.add(check.sha256);
       accepted.push({
         localKey: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         file,
@@ -145,6 +158,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || validating) return;
     setErrorMsg(null);
 
     if (queuedItems.length === 0) {
@@ -202,6 +216,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
       open={open}
       title="পিডিএফ আপলোড (এক বা একাধিক)"
       subtitle="একসাথে অনেকগুলো PDF নির্বাচন করতে পারবেন · ফোন থেকে ডিলিট করলেও অ্যাপে থাকবে"
+      dismissible={!saving && !validating}
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -220,11 +235,13 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           }`}
           role="button"
           tabIndex={0}
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => {
+            if (!saving && !validating) fileInputRef.current?.click();
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              fileInputRef.current?.click();
+              if (!saving && !validating) fileInputRef.current?.click();
             }
           }}
           onDragOver={(e) => {
@@ -235,7 +252,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           onDrop={(e) => {
             e.preventDefault();
             setIsDragging(false);
-            processFiles(e.dataTransfer.files);
+            if (!saving && !validating) processFiles(e.dataTransfer.files);
           }}
         >
           <div
@@ -314,6 +331,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
                       className="icon-btn ghost"
                       style={{ width: 34, height: 34 }}
                       aria-label="তালিকা থেকে সরান"
+                      disabled={saving}
                       onClick={() => removeQueuedItem(item.localKey)}
                     >
                       <IconClose size={17} />
@@ -424,7 +442,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
             <div className="type-caption" style={{ marginBottom: 6 }}>
               স্বতন্ত্র অফলাইন কপি সেভ হচ্ছে...
             </div>
-            <WavyProgress value={uploadProgress} height={10} />
+            <WavyProgress value={uploadProgress} height={10} animated />
           </div>
         ) : null}
 
@@ -433,7 +451,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
             type="submit"
             variant="filled"
             fullWidth
-            disabled={saving || queuedItems.length === 0}
+            disabled={saving || validating || queuedItems.length === 0}
           >
             <IconPdfFile size={18} />
             <span>

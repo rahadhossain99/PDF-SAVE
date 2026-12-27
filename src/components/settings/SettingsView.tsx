@@ -8,7 +8,7 @@ import { IconDownload, IconInstallApp, IconMoon, IconSun, IconTrash } from '../i
 import { formatFileSizeBn, toBengaliDigits } from '../../utils/bengali';
 import { exportLibraryIndexJson } from '../../db/backupService';
 import { isRunningStandalonePwa } from '../../services/pwaService';
-import { triggerHaptic } from '../../physics/haptics';
+import { setHapticsEnabled, triggerHaptic } from '../../physics/haptics';
 
 interface SettingsViewProps {
   stats: StorageStats;
@@ -24,7 +24,7 @@ const FONT_OPTIONS: { id: BengaliFontId; nameBn: string; sample: string }[] = [
   { id: 'mina', nameBn: 'Mina', sample: 'জ্যামিতিক মিনিমালিস্ট' }
 ];
 
-export const SettingsView: React.FC<SettingsViewProps> = ({
+export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   stats,
   canInstallPwa,
   onInstallPwa,
@@ -33,6 +33,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const { prefs, updatePrefs, setPalette, setColorMode, setFont } = useTheme();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const isInstalled = isRunningStandalonePwa();
   const usedRatio =
@@ -159,8 +161,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               aria-checked={prefs.hapticsEnabled}
               className={`m3e-switch ${prefs.hapticsEnabled ? 'on' : ''}`}
               onClick={() => {
-                updatePrefs({ hapticsEnabled: !prefs.hapticsEnabled });
-                triggerHaptic('toggle');
+                const next = !prefs.hapticsEnabled;
+                setHapticsEnabled(next);
+                updatePrefs({ hapticsEnabled: next });
+                if (next) triggerHaptic('toggle');
               }}
             >
               <span className="m3e-switch-thumb" />
@@ -233,13 +237,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <SpringButton
             variant="tonal"
             compact
+            disabled={exporting}
             onClick={async () => {
-              await exportLibraryIndexJson();
-              onNotify('লাইব্রেরির তালিকা (JSON) এক্সপোর্ট করা হয়েছে।', 'success');
+              if (exporting) return;
+              setExporting(true);
+              try {
+                await exportLibraryIndexJson();
+                onNotify('লাইব্রেরির তালিকা (JSON) এক্সপোর্ট করা হয়েছে।', 'success');
+              } catch {
+                onNotify('ব্যাকআপ এক্সপোর্ট করতে সমস্যা হয়েছে।', 'error');
+              } finally {
+                setExporting(false);
+              }
             }}
           >
             <IconDownload size={16} />
-            <span>তালিকা ব্যাকআপ (JSON)</span>
+            <span>{exporting ? 'এক্সপোর্ট হচ্ছে...' : 'তালিকা ব্যাকআপ (JSON)'}</span>
           </SpringButton>
 
           {!confirmReset ? (
@@ -256,16 +269,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <SpringButton
                 variant="danger-tonal"
                 compact
+                disabled={clearing}
                 onClick={async () => {
-                  await onClearAllData();
-                  setConfirmReset(false);
+                  if (clearing) return;
+                  setClearing(true);
+                  try {
+                    await onClearAllData();
+                    setConfirmReset(false);
+                  } catch {
+                    onNotify('ডেটা মুছতে সমস্যা হয়েছে।', 'error');
+                  } finally {
+                    setClearing(false);
+                  }
                 }}
               >
-                হ্যাঁ, সব মুছুন
+                {clearing ? 'মুছে ফেলা হচ্ছে...' : 'হ্যাঁ, সব মুছুন'}
               </SpringButton>
               <SpringButton
                 variant="outlined"
                 compact
+                disabled={clearing}
                 onClick={() => setConfirmReset(false)}
               >
                 বাতিল
@@ -276,4 +299,4 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
     </div>
   );
-};
+});

@@ -49,28 +49,35 @@ function openDatabase(): Promise<IDBDatabase> {
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('IndexedDB open failed'));
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error || new Error('IndexedDB open failed'));
+    };
+    request.onblocked = () => {
+      dbPromise = null;
+    };
   });
 
   return dbPromise;
 }
 
-function mirrorMetadataToLocalStorage(docs: PdfDocumentMeta[]): void {
-  try {
-    localStorage.setItem(META_BACKUP_LS_KEY, JSON.stringify(docs));
-  } catch {
-    // Ignore localStorage quota errors
-  }
-}
-
 export async function savePdfDocument(meta: PdfDocumentMeta, fileBlob: Blob): Promise<void> {
-  await requestPersistentStorage();
+  // fileBlob.arrayBuffer() already creates an independent ArrayBuffer — no .slice(0) RAM duplication!
   const rawBuffer = await fileBlob.arrayBuffer();
-  const standaloneCopy = rawBuffer.slice(0);
 
-  // If running inside Android APK, also mirror to native filesDir/pdfs/<id>.pdf
-  syncPdfBufferToAndroidNative(meta.id, standaloneCopy);
+  // If running inside Android APK, mirror asynchronously in yielding chunks to filesDir/pdfs/<id>.pdf
+  await syncPdfBufferToAndroidNative(meta.id, rawBuffer);
 
   const db = await openDatabase();
   await new Promise<void>((resolve, reject) => {
@@ -78,15 +85,12 @@ export async function savePdfDocument(meta: PdfDocumentMeta, fileBlob: Blob): Pr
     tx.objectStore(STORE_META).put(meta);
     tx.objectStore(STORE_BLOBS).put({
       id: meta.id,
-      buffer: standaloneCopy,
+      buffer: rawBuffer,
       mimeType: 'application/pdf'
     } satisfies StoredPdfBinaryRecord);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Failed to save PDF'));
   });
-
-  const all = await getAllPdfMetadata();
-  mirrorMetadataToLocalStorage(all);
 }
 
 export async function updatePdfMetadata(meta: PdfDocumentMeta): Promise<void> {
@@ -97,9 +101,6 @@ export async function updatePdfMetadata(meta: PdfDocumentMeta): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Failed to update PDF metadata'));
   });
-
-  const all = await getAllPdfMetadata();
-  mirrorMetadataToLocalStorage(all);
 }
 
 /**
@@ -117,9 +118,6 @@ export async function updatePdfSortOrders(updates: PdfDocumentMeta[]): Promise<v
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Failed to reorder PDFs'));
   });
-
-  const all = await getAllPdfMetadata();
-  mirrorMetadataToLocalStorage(all);
 }
 
 export async function deletePdfDocument(id: string): Promise<void> {
@@ -133,9 +131,6 @@ export async function deletePdfDocument(id: string): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Failed to delete PDF'));
   });
-
-  const all = await getAllPdfMetadata();
-  mirrorMetadataToLocalStorage(all);
 }
 
 export async function getAllPdfMetadata(): Promise<PdfDocumentMeta[]> {

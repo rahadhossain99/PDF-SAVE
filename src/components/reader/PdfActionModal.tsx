@@ -45,6 +45,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
 }) => {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState('');
   const [subjectId, setSubjectId] = useState<SubjectId>('bio-1');
   const [chapterId, setChapterId] = useState('');
@@ -52,10 +53,14 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
   const [note, setNote] = useState('');
   const [driveUrl, setDriveUrl] = useState('');
 
+  const docId = doc?.id ?? null;
+
+  // Key reset strictly on docId so background refreshes don't discard unsaved edits
   useEffect(() => {
     if (doc) {
       setEditing(false);
       setConfirmDelete(false);
+      setBusy(false);
       setTitle(doc.title);
       setSubjectId(doc.subjectId);
       setChapterId(doc.chapterId);
@@ -63,7 +68,8 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
       setNote(doc.note);
       setDriveUrl(doc.driveUrl);
     }
-  }, [doc]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId]);
 
   if (!doc) return null;
 
@@ -74,17 +80,23 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onUpdateDoc({
-      ...doc,
-      title: title.trim() || doc.title,
-      subjectId,
-      chapterId,
-      tag,
-      note: note.trim(),
-      driveUrl: driveUrl.trim(),
-      updatedAt: Date.now()
-    });
-    setEditing(false);
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onUpdateDoc({
+        ...doc,
+        title: title.trim() || doc.title,
+        subjectId,
+        chapterId,
+        tag,
+        note: note.trim(),
+        driveUrl: driveUrl.trim(),
+        updatedAt: Date.now()
+      });
+      setEditing(false);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -94,6 +106,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
       subtitle={`${subject.fullNameBn} · ${
         chapter ? `${chapter.ordinalBn} (${chapter.titleBn})` : 'অধ্যায়'
       }`}
+      dismissible={!busy}
       onClose={onClose}
     >
       {editing ? (
@@ -194,10 +207,15 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: 10 }}>
-            <SpringButton type="submit" variant="filled" fullWidth>
-              পরিবর্তন সেভ করুন
+            <SpringButton type="submit" variant="filled" fullWidth disabled={busy}>
+              {busy ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}
             </SpringButton>
-            <SpringButton type="button" variant="outlined" onClick={() => setEditing(false)}>
+            <SpringButton
+              type="button"
+              variant="outlined"
+              disabled={busy}
+              onClick={() => setEditing(false)}
+            >
               বাতিল
             </SpringButton>
           </div>
@@ -350,16 +368,24 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                 <SpringButton
                   variant="danger-tonal"
                   compact
+                  disabled={busy}
                   onClick={async () => {
-                    await onDeleteDoc(doc.id);
-                    onClose();
+                    if (busy) return;
+                    setBusy(true);
+                    try {
+                      await onDeleteDoc(doc.id);
+                      onClose();
+                    } finally {
+                      setBusy(false);
+                    }
                   }}
                 >
-                  হ্যাঁ, মুছে ফেলুন
+                  {busy ? 'মুছে ফেলা হচ্ছে...' : 'হ্যাঁ, মুছে ফেলুন'}
                 </SpringButton>
                 <SpringButton
                   variant="outlined"
                   compact
+                  disabled={busy}
                   onClick={() => setConfirmDelete(false)}
                 >
                   বাতিল

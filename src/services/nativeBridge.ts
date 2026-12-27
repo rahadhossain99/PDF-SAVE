@@ -8,10 +8,14 @@ export interface AndroidPdfBridgeApi {
   isNativeAndroid(): boolean;
   savePdfChunk(id: string, base64Chunk: string, append: boolean): boolean;
   hasNativePdf(id: string): boolean;
+  openPdfInAppReader?(id: string, title: string): boolean;
+  openPdfInGoogleDrive?(id: string, displayFileName: string): boolean;
   openPdfNative(id: string, displayFileName: string): boolean;
   sharePdfNative(id: string, displayFileName: string): boolean;
   deletePdfNative(id: string): boolean;
   openExternalUrl(url: string): boolean;
+  setStatusBarTheme?(isDark: boolean): void;
+  setStatusBarThemeWithSurface?(isDark: boolean, surfaceHex: string): void;
 }
 
 declare global {
@@ -29,31 +33,36 @@ export function isRunningInAndroidApk(): boolean {
 }
 
 function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = '';
+  const parts: string[] = [];
   const step = 0x8000;
   for (let i = 0; i < bytes.length; i += step) {
     const slice = bytes.subarray(i, Math.min(i + step, bytes.length));
-    binary += String.fromCharCode(...slice);
+    parts.push(String.fromCharCode(...slice));
   }
-  return btoa(binary);
+  return btoa(parts.join(''));
 }
 
 /**
- * Streams a PDF ArrayBuffer to Kotlin `filesDir/pdfs/<id>.pdf` in 384KB chunks
- * to avoid WebView IPC memory spikes even on large 50MB+ PDFs.
+ * Streams a PDF ArrayBuffer to Kotlin `filesDir/pdfs/<id>.pdf` in 512KB chunks,
+ * yielding to the event loop between chunks so large 20–50MB PDFs never freeze the WebView UI.
  */
-export function syncPdfBufferToAndroidNative(id: string, buffer: ArrayBuffer): boolean {
+export async function syncPdfBufferToAndroidNative(id: string, buffer: ArrayBuffer): Promise<boolean> {
   if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return false;
   try {
     const bytes = new Uint8Array(buffer);
-    const chunkSize = 384 * 1024;
+    const chunkSize = 512 * 1024;
     if (bytes.length === 0) return false;
 
+    let chunkIndex = 0;
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       const end = Math.min(offset + chunkSize, bytes.length);
       const b64 = uint8ToBase64(bytes.subarray(offset, end));
       const ok = window.AndroidPdfBridge.savePdfChunk(id, b64, offset > 0);
       if (!ok) return false;
+      chunkIndex += 1;
+      if (end < bytes.length && chunkIndex % 2 === 0) {
+        await new Promise<void>((r) => setTimeout(r, 0));
+      }
     }
     return true;
   } catch {
@@ -72,7 +81,7 @@ export async function openPdfNativelyInAndroid(
       const blob = await fallbackBlobLoader();
       if (!blob) return false;
       const buf = await blob.arrayBuffer();
-      const synced = syncPdfBufferToAndroidNative(id, buf);
+      const synced = await syncPdfBufferToAndroidNative(id, buf);
       if (!synced) return false;
     }
     return window.AndroidPdfBridge.openPdfNative(id, fileName);

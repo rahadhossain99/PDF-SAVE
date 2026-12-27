@@ -47,6 +47,39 @@ class PdfNativeBridge(private val activity: Activity) {
         return File(pdfVaultDir, "${safeId(id)}.pdf")
     }
 
+    /**
+     * Prepares a namespaced pretty-named copy in cacheDir/open_pdfs/<safeId>/<prettyName>
+     * ONLY when sharing or opening in external apps (Google Drive / Share sheet),
+     * and prunes older cached subdirectories so cache never grows unbounded.
+     */
+    private fun prepareExternalCopy(id: String, source: File, displayFileName: String): File {
+        val idKey = safeId(id)
+        try {
+            openCacheDir.listFiles()?.forEach { child ->
+                if (child.name != idKey) {
+                    child.deleteRecursively()
+                }
+            }
+        } catch (_: Exception) {
+        }
+        val subDir = File(openCacheDir, idKey).apply { if (!exists()) mkdirs() }
+        val prettyFile = File(subDir, safeFileName(displayFileName, ".pdf"))
+        if (!prettyFile.exists() || prettyFile.length() != source.length() || prettyFile.lastModified() < source.lastModified()) {
+            source.copyTo(prettyFile, overwrite = true)
+        }
+        return prettyFile
+    }
+
+    private fun runOnActiveUiThread(block: () -> Unit) {
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+            try {
+                block()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     @JavascriptInterface
     fun isNativeAndroid(): Boolean = true
 
@@ -74,6 +107,8 @@ class PdfNativeBridge(private val activity: Activity) {
     fun deletePdfNative(id: String): Boolean {
         return try {
             val file = vaultFileFor(id)
+            val cacheSubDir = File(openCacheDir, safeId(id))
+            if (cacheSubDir.exists()) cacheSubDir.deleteRecursively()
             if (file.exists()) file.delete() else true
         } catch (_: Exception) {
             false
@@ -124,14 +159,26 @@ class PdfNativeBridge(private val activity: Activity) {
                 }
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: return ""
-                resolver.openOutputStream(uri)?.use { out ->
-                    FileInputStream(src).use { inp -> inp.copyTo(out) }
-                } ?: return ""
-                values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-                src.delete()
-                fileName
+                try {
+                    val outStream = resolver.openOutputStream(uri)
+                    if (outStream == null) {
+                        resolver.delete(uri, null, null)
+                        return ""
+                    }
+                    outStream.use { out ->
+                        FileInputStream(src).use { inp -> inp.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    fileName
+                } catch (e: Exception) {
+                    try {
+                        resolver.delete(uri, null, null)
+                    } catch (_: Exception) {
+                    }
+                    ""
+                }
             } else {
                 @Suppress("DEPRECATION")
                 val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -140,16 +187,20 @@ class PdfNativeBridge(private val activity: Activity) {
                 FileInputStream(src).use { inp ->
                     FileOutputStream(outFile).use { out -> inp.copyTo(out) }
                 }
-                src.delete()
                 outFile.name
             }
         } catch (_: Exception) {
             ""
+        } finally {
+            try {
+                if (src.exists()) src.delete()
+            } catch (_: Exception) {
+            }
         }
     }
 
     /**
-     * Launches our hybrid native PDFium + selectable text PdfViewerActivity.
+     * Launches our native PDFium PdfViewerActivity directly from the vault file (zero file-copy lag!).
      */
     @JavascriptInterface
     fun openPdfInAppReader(id: String, title: String): Boolean {
@@ -157,11 +208,9 @@ class PdfNativeBridge(private val activity: Activity) {
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(title, ".pdf"))
-            source.copyTo(prettyFile, overwrite = true)
-            activity.runOnUiThread {
+            runOnActiveUiThread {
                 val intent = Intent(activity, PdfViewerActivity::class.java).apply {
-                    putExtra(PdfViewerActivity.EXTRA_PDF_PATH, prettyFile.absolutePath)
+                    putExtra(PdfViewerActivity.EXTRA_PDF_PATH, source.absolutePath)
                     putExtra(PdfViewerActivity.EXTRA_PDF_TITLE, title)
                 }
                 activity.startActivity(intent)
@@ -178,16 +227,14 @@ class PdfNativeBridge(private val activity: Activity) {
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(displayFileName, ".pdf"))
-            source.copyTo(prettyFile, overwrite = true)
-
+            val prettyFile = prepareExternalCopy(id, source, displayFileName)
             val uri: Uri = FileProvider.getUriForFile(
                 activity,
                 "${activity.packageName}.fileprovider",
                 prettyFile
             )
 
-            activity.runOnUiThread {
+            runOnActiveUiThread {
                 val driveIntent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(uri, "application/pdf")
                     setPackage("com.google.android.apps.docs")
@@ -224,9 +271,7 @@ class PdfNativeBridge(private val activity: Activity) {
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(displayFileName, ".pdf"))
-            source.copyTo(prettyFile, overwrite = true)
-
+            val prettyFile = prepareExternalCopy(id, source, displayFileName)
             val uri: Uri = FileProvider.getUriForFile(
                 activity,
                 "${activity.packageName}.fileprovider",
@@ -239,7 +284,7 @@ class PdfNativeBridge(private val activity: Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
-            activity.runOnUiThread {
+            runOnActiveUiThread {
                 try {
                     activity.startActivity(Intent.createChooser(viewIntent, "অন্য অ্যাপে খুলুন"))
                 } catch (_: ActivityNotFoundException) {
@@ -262,8 +307,7 @@ class PdfNativeBridge(private val activity: Activity) {
         if (!source.exists() || source.length() <= 16L) return false
 
         return try {
-            val prettyFile = File(openCacheDir, safeFileName(displayFileName, ".pdf"))
-            source.copyTo(prettyFile, overwrite = true)
+            val prettyFile = prepareExternalCopy(id, source, displayFileName)
             val uri: Uri = FileProvider.getUriForFile(
                 activity,
                 "${activity.packageName}.fileprovider",
@@ -274,7 +318,7 @@ class PdfNativeBridge(private val activity: Activity) {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            activity.runOnUiThread {
+            runOnActiveUiThread {
                 activity.startActivity(Intent.createChooser(shareIntent, "পিডিএফ শেয়ার করুন"))
             }
             true
@@ -286,14 +330,14 @@ class PdfNativeBridge(private val activity: Activity) {
     @JavascriptInterface
     fun openExternalUrl(url: String): Boolean {
         return try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val parsed = Uri.parse(url)
+            val scheme = parsed.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https" && scheme != "mailto") return false
+            val intent = Intent(Intent.ACTION_VIEW, parsed).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            activity.runOnUiThread {
-                try {
-                    activity.startActivity(intent)
-                } catch (_: Exception) {
-                }
+            runOnActiveUiThread {
+                activity.startActivity(intent)
             }
             true
         } catch (_: Exception) {
@@ -312,7 +356,7 @@ class PdfNativeBridge(private val activity: Activity) {
             activity.applyThemeSurface(isDark, surfaceHex)
             return
         }
-        activity.runOnUiThread {
+        runOnActiveUiThread {
             val controller = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
             controller.isAppearanceLightStatusBars = !isDark
             controller.isAppearanceLightNavigationBars = !isDark

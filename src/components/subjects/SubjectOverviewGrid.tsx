@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ChapterDefinition, PdfDocumentMeta, SubjectId } from '../../types';
 import { HSC_SUBJECTS } from '../../data/subjects';
 import { IconChevronRight, IconUploadPdf, SubjectIcon } from '../icons/Icons';
@@ -15,7 +15,7 @@ interface SubjectOverviewGridProps {
   onQuickUpload: (subjectId?: SubjectId) => void;
 }
 
-export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = ({
+export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = React.memo(({
   docs,
   chaptersBySubject,
   onSelectSubject,
@@ -24,8 +24,32 @@ export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = ({
   const { prefs } = useTheme();
   const isDark = prefs.colorMode === 'dark';
 
-  const totalBytes = docs.reduce((sum, d) => sum + d.fileSize, 0);
-  const readCount = docs.filter((d) => d.isRead).length;
+  // Single-pass aggregation across all docs (replaces 11 unmemoized passes per render)
+  const { totalBytes, readCount, docCountBySubject, coveredBySubject } = useMemo(() => {
+    let bytes = 0;
+    let read = 0;
+    const counts: Partial<Record<SubjectId, number>> = {};
+    const covered: Partial<Record<SubjectId, Set<string>>> = {};
+
+    for (const d of docs) {
+      bytes += d.fileSize;
+      if (d.isRead) read += 1;
+      counts[d.subjectId] = (counts[d.subjectId] || 0) + 1;
+      let set = covered[d.subjectId];
+      if (!set) {
+        set = new Set<string>();
+        covered[d.subjectId] = set;
+      }
+      set.add(d.chapterId);
+    }
+
+    return {
+      totalBytes: bytes,
+      readCount: read,
+      docCountBySubject: counts,
+      coveredBySubject: covered
+    };
+  }, [docs]);
 
   return (
     <div>
@@ -76,9 +100,9 @@ export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = ({
       {/* 9-Subject Expressive Grid */}
       <div className="subjects-grid">
         {HSC_SUBJECTS.map((sub) => {
-          const subjectDocs = docs.filter((d) => d.subjectId === sub.id);
+          const subjectDocCount = docCountBySubject[sub.id] || 0;
           const chapters = chaptersBySubject[sub.id] || sub.chapters;
-          const coveredChapters = new Set(subjectDocs.map((d) => d.chapterId)).size;
+          const coveredChapters = coveredBySubject[sub.id]?.size || 0;
           const ratio = chapters.length > 0 ? coveredChapters / chapters.length : 0;
 
           return (
@@ -125,7 +149,7 @@ export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = ({
                   }}
                 >
                   <span className="type-label tnum" style={{ color: 'var(--md-primary)' }}>
-                    {toBengaliDigits(subjectDocs.length)}টি পিডিএফ
+                    {toBengaliDigits(subjectDocCount)}টি পিডিএফ
                   </span>
                   <span className="type-caption tnum">
                     {toBengaliDigits(coveredChapters)}/{toBengaliDigits(chapters.length)} অধ্যায়
@@ -139,4 +163,4 @@ export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = ({
       </div>
     </div>
   );
-};
+});
