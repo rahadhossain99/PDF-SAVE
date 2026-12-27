@@ -27,6 +27,16 @@ interface ChapterAccordionListProps {
   onAddCustomChapter: (subjectId: SubjectDefinition['id'], titleBn: string) => Promise<void>;
 }
 
+interface LiveDragState {
+  chapterId: string;
+  draggingId: string;
+  liveOrder: string[];
+  originalOrder: string[];
+  lastClientY: number;
+  offsetY: number;
+  stepHeight: number;
+}
+
 export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.memo(({
   subject,
   chapters,
@@ -47,30 +57,17 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
   const [addingChapter, setAddingChapter] = useState(false);
   const [newChapterTitle, setNewChapterTitle] = useState('');
 
-  // Touch long-press + desktop drag reorder state
-  const [dragState, setDragState] = useState<{
-    chapterId: string;
-    draggingId: string;
-    overId: string | null;
-  } | null>(null);
-  const dragStateRef = useRef(dragState);
-  dragStateRef.current = dragState;
+  // Exact v1.7.0 silky-smooth live-swap pointer grip drag state
+  const [dragState, setDragState] = useState<LiveDragState | null>(null);
+  const dragRef = useRef<LiveDragState | null>(null);
+  const [optimisticOrders, setOptimisticOrders] = useState<Record<string, string[]>>({});
+  const [settledId, setSettledId] = useState<string | null>(null);
 
-  const longPressTimerRef = useRef<number | null>(null);
-  const touchMoveRafRef = useRef<number | null>(null);
-  const touchStartYRef = useRef<number>(0);
+  const isDraggingAny = Boolean(dragState);
 
-  // Clean up timers & rAF on unmount
   useEffect(() => {
-    return () => {
-      if (longPressTimerRef.current !== null) {
-        window.clearTimeout(longPressTimerRef.current);
-      }
-      if (touchMoveRafRef.current !== null) {
-        cancelAnimationFrame(touchMoveRafRef.current);
-      }
-    };
-  }, []);
+    setOptimisticOrders({});
+  }, [docs]);
 
   // Single-pass tag counts and chapter coverage set
   const { tagCounts, coveredChapterIds } = useMemo(() => {
@@ -96,9 +93,6 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
     return map;
   }, [docs, activeTag]);
 
-  const docsByChapterRef = useRef(docsByChapter);
-  docsByChapterRef.current = docsByChapter;
-
   const sortedChapters = useMemo(
     () => [...chapters].sort((a, b) => a.order - b.order),
     [chapters]
@@ -122,121 +116,136 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
     setCollapsedIds((prev) => ({ ...prev, [chapterId]: !prev[chapterId] }));
   }, []);
 
-  const commitReorder = useCallback(
-    async (chapterId: string, sourceId: string, targetId: string) => {
-      if (sourceId === targetId) return;
-      const list = docsByChapterRef.current[chapterId] || [];
-      const ids = list.map((d) => d.id);
-      const fromIdx = ids.indexOf(sourceId);
-      const toIdx = ids.indexOf(targetId);
-      if (fromIdx === -1 || toIdx === -1) return;
-
-      const nextIds = [...ids];
-      const [moved] = nextIds.splice(fromIdx, 1);
-      nextIds.splice(toIdx, 0, moved);
-      triggerHaptic('confirm');
-      await onReorderChapterPdfs(chapterId, nextIds);
-    },
-    [onReorderChapterPdfs]
-  );
-
-  const clearLongPress = useCallback(() => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  }, []);
-
-  const handleDragStartId = useCallback((chapterId: string, docId: string) => {
-    setDragState({ chapterId, draggingId: docId, overId: docId });
-  }, []);
-
-  // Bail out when overId hasn't changed to prevent 60Hz full-list re-renders during drag
-  const handleDragOverId = useCallback((chapterId: string, docId: string) => {
-    setDragState((prev) => {
-      if (!prev || prev.chapterId !== chapterId || prev.overId === docId) return prev;
-      return { ...prev, overId: docId };
-    });
-  }, []);
-
-  const handleDragEndId = useCallback(
-    async (chapterId: string) => {
-      const current = dragStateRef.current;
-      setDragState(null);
-      if (
-        current &&
-        current.chapterId === chapterId &&
-        current.overId &&
-        current.overId !== current.draggingId
-      ) {
-        await commitReorder(chapterId, current.draggingId, current.overId);
-      }
-    },
-    [commitReorder]
-  );
-
-  const handleTouchStartId = useCallback(
-    (chapterId: string, docId: string, e: React.TouchEvent<HTMLElement>) => {
-      if (activeTag !== 'all') return;
-      const list = docsByChapterRef.current[chapterId] || [];
-      if (list.length < 2) return;
-
-      touchStartYRef.current = e.touches[0]?.clientY || 0;
-      clearLongPress();
-      triggerHaptic('long-press');
-      setDragState({ chapterId, draggingId: docId, overId: docId });
-    },
-    [activeTag, clearLongPress]
-  );
-
-  const handleTouchMoveRow = useCallback(
-    (e: React.TouchEvent<HTMLElement>) => {
-      const touch = e.touches[0];
-      if (!touch) return;
-
-      const currentDrag = dragStateRef.current;
-      if (!currentDrag) {
-        if (Math.abs(touch.clientY - touchStartYRef.current) > 12) {
-          clearLongPress();
-        }
-        return;
-      }
-
-      const clientX = touch.clientX;
-      const clientY = touch.clientY;
-      if (touchMoveRafRef.current !== null) return;
-
-      touchMoveRafRef.current = requestAnimationFrame(() => {
-        touchMoveRafRef.current = null;
-        const active = dragStateRef.current;
-        if (!active) return;
-        const el = document.elementFromPoint(clientX, clientY);
-        const rowEl = el?.closest('[data-pdf-id]') as HTMLElement | null;
-        const targetId = rowEl?.getAttribute('data-pdf-id');
-        if (targetId && targetId !== active.overId) {
-          const list = docsByChapterRef.current[active.chapterId] || [];
-          if (list.some((d) => d.id === targetId)) {
-            triggerHaptic('tick');
-            setDragState((prev) =>
-              !prev || prev.overId === targetId ? prev : { ...prev, overId: targetId }
-            );
-          }
-        }
-      });
-    },
-    [clearLongPress]
-  );
-
-  const handleTouchEndRow = useCallback(async () => {
-    clearLongPress();
-    const current = dragStateRef.current;
+  const finishDrag = useCallback(async () => {
+    const current = dragRef.current;
     if (!current) return;
-    const { chapterId, draggingId, overId } = current;
+    dragRef.current = null;
     setDragState(null);
-    if (overId && overId !== draggingId) {
-      await commitReorder(chapterId, draggingId, overId);
+
+    const changed = current.liveOrder.some((id, idx) => id !== current.originalOrder[idx]);
+    if (changed) {
+      setOptimisticOrders((prev) => ({ ...prev, [current.chapterId]: current.liveOrder }));
+      setSettledId(current.draggingId);
+      window.setTimeout(() => {
+        setSettledId((curr) => (curr === current.draggingId ? null : curr));
+      }, 480);
+      triggerHaptic('confirm');
+      await onReorderChapterPdfs(current.chapterId, current.liveOrder);
     }
-  }, [clearLongPress, commitReorder]);
+  }, [onReorderChapterPdfs]);
+
+  const moveDragToY = useCallback((clientY: number) => {
+    const current = dragRef.current;
+    if (!current) return;
+    const deltaY = clientY - current.lastClientY;
+    let nextOffset = current.offsetY + deltaY;
+    const nextOrder = [...current.liveOrder];
+    const step = current.stepHeight;
+    let idx = nextOrder.indexOf(current.draggingId);
+
+    while (nextOffset > step * 0.52 && idx < nextOrder.length - 1) {
+      const swapId = nextOrder[idx + 1];
+      nextOrder[idx + 1] = current.draggingId;
+      nextOrder[idx] = swapId;
+      nextOffset -= step;
+      idx += 1;
+      triggerHaptic('tick');
+    }
+    while (nextOffset < -step * 0.52 && idx > 0) {
+      const swapId = nextOrder[idx - 1];
+      nextOrder[idx - 1] = current.draggingId;
+      nextOrder[idx] = swapId;
+      nextOffset += step;
+      idx -= 1;
+      triggerHaptic('tick');
+    }
+
+    if (idx === 0 && nextOffset < -24) nextOffset = -24;
+    if (idx === nextOrder.length - 1 && nextOffset > 24) nextOffset = 24;
+
+    const updated: LiveDragState = {
+      ...current,
+      liveOrder: nextOrder,
+      lastClientY: clientY,
+      offsetY: nextOffset
+    };
+    dragRef.current = updated;
+    setDragState(updated);
+  }, []);
+
+  useEffect(() => {
+    if (!isDraggingAny) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragRef.current) return;
+      e.preventDefault();
+      moveDragToY(e.clientY);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!dragRef.current || !e.touches.length) return;
+      e.preventDefault();
+      moveDragToY(e.touches[0].clientY);
+    };
+    const onEnd = () => {
+      void finishDrag();
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
+    window.addEventListener('blur', onEnd);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', onEnd);
+      window.removeEventListener('blur', onEnd);
+    };
+  }, [isDraggingAny, moveDragToY, finishDrag]);
+
+  const handleGripPointerDown = (
+    chapterId: string,
+    docId: string,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const baseList = docsByChapter[chapterId] || [];
+    const optIds = optimisticOrders[chapterId];
+    const byId = new Map(baseList.map((d) => [d.id, d]));
+    const ordered = optIds
+      ? optIds.map((id) => byId.get(id)).filter((d): d is PdfDocumentMeta => Boolean(d))
+      : baseList;
+    if (ordered.length < 2) return;
+
+    const rowEl = document.querySelector(`[data-pdf-id="${docId}"]`);
+    const stepHeight = rowEl ? Math.max(60, rowEl.getBoundingClientRect().height + 3) : 78;
+    const ids = ordered.map((d) => d.id);
+
+    setSettledId(null);
+    triggerHaptic('long-press');
+
+    const initial: LiveDragState = {
+      chapterId,
+      draggingId: docId,
+      liveOrder: ids,
+      originalOrder: ids,
+      lastClientY: e.clientY,
+      offsetY: 0,
+      stepHeight
+    };
+    dragRef.current = initial;
+    setDragState(initial);
+  };
 
   const handleCreateChapter = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -375,7 +384,18 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
         </div>
       ) : (
         visibleChapters.map((chapter) => {
-          const items = docsByChapter[chapter.id] || [];
+          const baseItems = docsByChapter[chapter.id] || [];
+          const byId = new Map(baseItems.map((d) => [d.id, d]));
+          const activeOrderIds =
+            dragState && dragState.chapterId === chapter.id
+              ? dragState.liveOrder
+              : optimisticOrders[chapter.id] || null;
+          const items = activeOrderIds
+            ? activeOrderIds
+                .map((id) => byId.get(id))
+                .filter((d): d is PdfDocumentMeta => Boolean(d))
+            : baseItems;
+
           const isExpanded =
             collapsedIds[chapter.id] === undefined ? items.length > 0 : !collapsedIds[chapter.id];
           const canReorder = activeTag === 'all' && items.length > 1;
@@ -445,21 +465,12 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
                           <PdfListItem
                             key={doc.id}
                             doc={doc}
-                            chapterId={chapter.id}
                             serialNumber={idx + 1}
-                            draggableRow={canReorder}
+                            canReorder={canReorder}
                             isDragging={dragState?.draggingId === doc.id}
-                            isDragTarget={
-                              dragState?.chapterId === chapter.id &&
-                              dragState?.overId === doc.id &&
-                              dragState?.draggingId !== doc.id
-                            }
-                            onDragStartId={handleDragStartId}
-                            onDragOverId={handleDragOverId}
-                            onDragEndId={handleDragEndId}
-                            onTouchStartId={handleTouchStartId}
-                            onTouchMoveRow={handleTouchMoveRow}
-                            onTouchEndRow={handleTouchEndRow}
+                            isSettled={settledId === doc.id}
+                            dragOffsetY={dragState?.draggingId === doc.id ? dragState.offsetY : 0}
+                            onGripPointerDown={(e) => handleGripPointerDown(chapter.id, doc.id, e)}
                             onSelect={onSelectPdf}
                             onQuickOpenDrive={onQuickOpenDrive}
                             onToggleStar={onToggleStar}
@@ -469,7 +480,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
                       </div>
                       {canReorder ? (
                         <div className="type-caption" style={{ padding: '6px 10px 2px', fontSize: '0.72rem' }}>
-                          টিপস: বামদিকের ডট আইকন ধরে উপরে-নিচে টেনে সিরিয়াল বদলান
+                          বামদিকের ডট আইকন ধরে উপরে-নিচে টেনে সিরিয়াল বদলান
                         </div>
                       ) : null}
                     </>

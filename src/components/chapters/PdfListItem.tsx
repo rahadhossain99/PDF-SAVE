@@ -13,18 +13,13 @@ import { triggerHaptic } from '../../physics/haptics';
 
 interface PdfListItemProps {
   doc: PdfDocumentMeta;
-  chapterId?: string;
   serialNumber?: number;
   subtitlePrefix?: string;
+  canReorder?: boolean;
   isDragging?: boolean;
-  isDragTarget?: boolean;
-  draggableRow?: boolean;
-  onDragStartId?: (chapterId: string, docId: string) => void;
-  onDragOverId?: (chapterId: string, docId: string) => void;
-  onDragEndId?: (chapterId: string) => void;
-  onTouchStartId?: (chapterId: string, docId: string, e: React.TouchEvent<HTMLElement>) => void;
-  onTouchMoveRow?: (e: React.TouchEvent<HTMLElement>) => void;
-  onTouchEndRow?: () => void;
+  isSettled?: boolean;
+  dragOffsetY?: number;
+  onGripPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
   onSelect: (doc: PdfDocumentMeta) => void;
   onQuickOpenDrive: (doc: PdfDocumentMeta) => void;
   onToggleStar: (doc: PdfDocumentMeta) => void;
@@ -33,18 +28,13 @@ interface PdfListItemProps {
 
 export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
   doc,
-  chapterId,
   serialNumber,
   subtitlePrefix,
+  canReorder = false,
   isDragging = false,
-  isDragTarget = false,
-  draggableRow = false,
-  onDragStartId,
-  onDragOverId,
-  onDragEndId,
-  onTouchStartId,
-  onTouchMoveRow,
-  onTouchEndRow,
+  isSettled = false,
+  dragOffsetY = 0,
+  onGripPointerDown,
   onSelect,
   onQuickOpenDrive,
   onToggleStar,
@@ -56,24 +46,20 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
     <div
       data-pdf-id={doc.id}
       className={`connected-item ${isDragging ? 'drag-row-active' : ''} ${
-        isDragTarget ? 'drag-row-target' : ''
+        isSettled ? 'drag-row-settled' : ''
       }`}
+      style={
+        isDragging
+          ? {
+              transform: `translate3d(0, ${dragOffsetY}px, 0) scale(1.02)`,
+              transition: 'none',
+              position: 'relative',
+              zIndex: 20
+            }
+          : undefined
+      }
       role="button"
       tabIndex={0}
-      draggable={draggableRow}
-      onDragStart={(e) => {
-        if (!draggableRow || !chapterId) return;
-        e.dataTransfer.effectAllowed = 'move';
-        onDragStartId?.(chapterId, doc.id);
-      }}
-      onDragOver={(e) => {
-        if (!draggableRow || !chapterId) return;
-        e.preventDefault();
-        onDragOverId?.(chapterId, doc.id);
-      }}
-      onDragEnd={() => {
-        if (chapterId) onDragEndId?.(chapterId);
-      }}
       onClick={() => {
         if (isDragging) return;
         triggerHaptic('tap');
@@ -87,40 +73,30 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
       }}
     >
       {typeof serialNumber === 'number' ? (
-        <span
-          className={`pdf-drag-handle ${draggableRow ? 'reorderable' : ''}`}
-          title={draggableRow ? 'ধরে উপরে-নিচে টেনে সিরিয়াল বদলান' : undefined}
-          onClick={(e) => {
-            if (draggableRow) e.stopPropagation();
-          }}
-          onTouchStart={
-            draggableRow && onTouchStartId && chapterId
-              ? (e) => onTouchStartId(chapterId, doc.id, e)
-              : undefined
-          }
-          onTouchMove={draggableRow ? onTouchMoveRow : undefined}
-          onTouchEnd={draggableRow ? onTouchEndRow : undefined}
-          onTouchCancel={draggableRow ? onTouchEndRow : undefined}
+        <div
+          className={`pdf-drag-handle ${canReorder ? 'reorderable' : ''}`}
+          title={canReorder ? 'ধরে উপরে-নিচে টেনে সিরিয়াল বদলান' : undefined}
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={canReorder ? onGripPointerDown : undefined}
         >
-          {draggableRow ? (
+          {canReorder ? (
             <svg
-              width="12"
+              width="14"
               height="16"
-              viewBox="0 0 12 16"
+              viewBox="0 0 14 16"
               fill="currentColor"
               aria-hidden="true"
-              style={{ opacity: 0.65 }}
             >
-              <circle cx="3.5" cy="3" r="1.3" />
-              <circle cx="8.5" cy="3" r="1.3" />
-              <circle cx="3.5" cy="8" r="1.3" />
-              <circle cx="8.5" cy="8" r="1.3" />
-              <circle cx="3.5" cy="13" r="1.3" />
-              <circle cx="8.5" cy="13" r="1.3" />
+              <circle cx="4.5" cy="3.5" r="1.3" />
+              <circle cx="9.5" cy="3.5" r="1.3" />
+              <circle cx="4.5" cy="8" r="1.3" />
+              <circle cx="9.5" cy="8" r="1.3" />
+              <circle cx="4.5" cy="12.5" r="1.3" />
+              <circle cx="9.5" cy="12.5" r="1.3" />
             </svg>
           ) : null}
           <span className="pdf-serial-badge tnum">{toBengaliDigits(serialNumber)}</span>
-        </span>
+        </div>
       ) : null}
 
       <div className="pdf-icon-box">
@@ -150,8 +126,8 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
           type="button"
           className="icon-btn ghost"
           style={{ width: 36, height: 36 }}
-          title="Google Drive বা অন্য অ্যাপে খুলুন"
-          aria-label="Google Drive বা অন্য অ্যাপে খুলুন"
+          title="Google Drive-এ খুলুন"
+          aria-label="Google Drive-এ খুলুন"
           onClick={(e) => {
             e.stopPropagation();
             triggerHaptic('confirm');

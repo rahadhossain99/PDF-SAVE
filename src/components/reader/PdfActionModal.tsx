@@ -463,19 +463,17 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
               </div>
             </button>
 
-            {!inAndroidApk ? (
-              <button
-                type="button"
-                className="connected-item"
-                onClick={() => onDownload(doc)}
-              >
-                <IconDownload size={20} />
-                <div style={{ flex: 1 }}>
-                  <div className="type-title-md">ডিভাইসে ডাউনলোড করুন</div>
-                  <div className="type-caption">{doc.fileName}</div>
-                </div>
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="connected-item"
+              onClick={() => onDownload(doc)}
+            >
+              <IconDownload size={20} />
+              <div style={{ flex: 1 }}>
+                <div className="type-title-md">ডিভাইসে ডাউনলোড করুন</div>
+                <div className="type-caption">{doc.fileName}</div>
+              </div>
+            </button>
 
             <button
               type="button"
@@ -493,58 +491,56 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
             </button>
           </div>
 
-          {/* Delete Confirmation */}
-          {confirmDelete ? (
-            <div
-              style={{
-                padding: '14px',
-                borderRadius: 'var(--md-shape-lg)',
-                background: 'var(--md-error-container)',
-                color: 'var(--md-on-error-container)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10
-              }}
-            >
-              <div className="type-title-md">নিশ্চিতভাবে এই পিডিএফটি রিমুভ করতে চান?</div>
-              <div style={{ display: 'flex', gap: 10 }}>
-                <SpringButton
-                  variant="danger-tonal"
-                  compact
-                  disabled={busy}
-                  onClick={async () => {
-                    if (busy) return;
-                    setBusy(true);
-                    try {
-                      await onDeleteDoc(doc.id);
-                      onClose();
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {busy ? 'রিমুভ হচ্ছে...' : 'হ্যাঁ, মুছে ফেলুন'}
-                </SpringButton>
-                <SpringButton
-                  variant="outlined"
-                  compact
-                  disabled={busy}
-                  onClick={() => setConfirmDelete(false)}
-                >
-                  বাতিল
-                </SpringButton>
-              </div>
+          <SpringButton
+            variant="danger-tonal"
+            fullWidth
+            onClick={() => setConfirmDelete(true)}
+          >
+            <IconTrash size={18} />
+            <span>পিডিএফ মুছে ফেলুন</span>
+          </SpringButton>
+
+          <ExpressiveSheet
+            open={confirmDelete}
+            title="পিডিএফ রিমুভ করবেন?"
+            subtitle={doc.title}
+            dismissible={!busy}
+            onClose={() => setConfirmDelete(false)}
+          >
+            <p className="type-body" style={{ color: 'var(--md-on-surface-variant)' }}>
+              কনফার্ম করলে এই পিডিএফটি অ্যাপের লোকাল স্টোরেজ থেকে স্থায়ীভাবে রিমুভ হয়ে যাবে।
+            </p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <SpringButton
+                variant="danger-tonal"
+                fullWidth
+                haptic="confirm"
+                disabled={busy}
+                onClick={async () => {
+                  if (busy) return;
+                  setBusy(true);
+                  try {
+                    await onDeleteDoc(doc.id);
+                    setConfirmDelete(false);
+                    onClose();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <IconTrash size={18} />
+                <span>{busy ? 'রিমুভ হচ্ছে...' : 'হ্যাঁ, রিমুভ করুন'}</span>
+              </SpringButton>
+              <SpringButton
+                variant="outlined"
+                fullWidth
+                disabled={busy}
+                onClick={() => setConfirmDelete(false)}
+              >
+                বাতিল
+              </SpringButton>
             </div>
-          ) : (
-            <SpringButton
-              variant="danger-tonal"
-              fullWidth
-              onClick={() => setConfirmDelete(true)}
-            >
-              <IconTrash size={18} />
-              <span>পিডিএফ মুছে ফেলুন</span>
-            </SpringButton>
-          )}
+          </ExpressiveSheet>
         </>
       )}
     </ExpressiveSheet>

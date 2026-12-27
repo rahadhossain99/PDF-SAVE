@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { BengaliFontId, StorageStats } from '../../types';
 import { M3E_PALETTES } from '../../data/palettes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { ExpressiveSheet } from '../m3e/ExpressiveSheet';
 import { SpringButton } from '../m3e/SpringButton';
 import { WavyProgress } from '../m3e/WavyProgress';
 import {
@@ -339,48 +340,59 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
-          {!confirmReset ? (
-            <SpringButton
-              variant="danger-tonal"
-              compact
-              onClick={() => setConfirmReset(true)}
-            >
-              <IconTrash size={16} />
-              <span>সব ডেটা মুছুন</span>
-            </SpringButton>
-          ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <SpringButton
-                variant="danger-tonal"
-                compact
-                disabled={clearing}
-                onClick={async () => {
-                  if (clearing) return;
-                  setClearing(true);
-                  try {
-                    await onClearAllData();
-                    setConfirmReset(false);
-                  } catch {
-                    onNotify('ডেটা মুছতে সমস্যা হয়েছে।', 'error');
-                  } finally {
-                    setClearing(false);
-                  }
-                }}
-              >
-                {clearing ? 'মুছে ফেলা হচ্ছে...' : 'হ্যাঁ, সব মুছুন'}
-              </SpringButton>
-              <SpringButton
-                variant="outlined"
-                compact
-                disabled={clearing}
-                onClick={() => setConfirmReset(false)}
-              >
-                বাতিল
-              </SpringButton>
-            </div>
-          )}
+          <SpringButton
+            variant="danger-tonal"
+            compact
+            onClick={() => setConfirmReset(true)}
+          >
+            <IconTrash size={16} />
+            <span>সব ডেটা মুছুন</span>
+          </SpringButton>
         </div>
       </section>
+
+      <ExpressiveSheet
+        open={confirmReset}
+        title="সব ডেটা মুছে ফেলবেন?"
+        subtitle="এই কাজটি আর ফেরত আনা যাবে না"
+        dismissible={!clearing}
+        onClose={() => setConfirmReset(false)}
+      >
+        <p className="type-body" style={{ color: 'var(--md-on-surface-variant)' }}>
+          কনফার্ম করলে আপনার সংরক্ষিত সব পিডিএফ ও কাস্টম অধ্যায় অ্যাপের লোকাল স্টোরেজ থেকে স্থায়ীভাবে মুছে যাবে। আগে ব্যাকআপ ডাউনলোড করে নিলে পরে আবার ফিরিয়ে আনতে পারবেন।
+        </p>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <SpringButton
+            variant="danger-tonal"
+            fullWidth
+            haptic="confirm"
+            disabled={clearing}
+            onClick={async () => {
+              if (clearing) return;
+              setClearing(true);
+              try {
+                await onClearAllData();
+                setConfirmReset(false);
+              } catch {
+                onNotify('ডেটা মুছতে সমস্যা হয়েছে।', 'error');
+              } finally {
+                setClearing(false);
+              }
+            }}
+          >
+            <IconTrash size={18} />
+            <span>{clearing ? 'মুছে ফেলা হচ্ছে...' : 'হ্যাঁ, সব মুছুন'}</span>
+          </SpringButton>
+          <SpringButton
+            variant="outlined"
+            fullWidth
+            disabled={clearing}
+            onClick={() => setConfirmReset(false)}
+          >
+            বাতিল
+          </SpringButton>
+        </div>
+      </ExpressiveSheet>
     </div>
   );
 });
