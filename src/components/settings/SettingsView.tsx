@@ -140,6 +140,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     triggerHaptic('toggle');
   };
 
+  const toggleAddCustomChapterButton = () => {
+    updatePrefs({ showAddCustomChapterButton: !prefs.showAddCustomChapterButton });
+    triggerHaptic('toggle');
+  };
+
   const toggleCustomChapterDelete = () => {
     updatePrefs({ enableCustomChapterDelete: !prefs.enableCustomChapterDelete });
     triggerHaptic('toggle');
@@ -424,6 +429,34 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
               aria-checked={prefs.showFloatingAddButton}
               aria-label="ভাসমান 'পিডিএফ যোগ করুন' বাটন দেখান"
               className={`m3e-switch ${prefs.showFloatingAddButton ? 'on' : ''}`}
+            >
+              <span className="m3e-switch-thumb" />
+            </span>
+          </div>
+
+          <div
+            role="button"
+            tabIndex={0}
+            className="connected-item"
+            onClick={toggleAddCustomChapterButton}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleAddCustomChapterButton();
+              }
+            }}
+          >
+            <div style={{ flex: 1 }}>
+              <div className="type-title-md">নতুন কাস্টম অধ্যায় যোগ বাটন দেখান</div>
+              <div className="type-caption">
+                অধ্যায়ের তালিকার নিচে '+ নতুন কাস্টম অধ্যায় যোগ করুন' বাটনটি দেখাবে
+              </div>
+            </div>
+            <span
+              role="switch"
+              aria-checked={prefs.showAddCustomChapterButton}
+              aria-label="নতুন কাস্টম অধ্যায় যোগ বাটন দেখান"
+              className={`m3e-switch ${prefs.showAddCustomChapterButton ? 'on' : ''}`}
             >
               <span className="m3e-switch-thumb" />
             </span>

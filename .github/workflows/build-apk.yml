@@ -67,18 +67,18 @@ jobs:
 
       - name: Prepare Release APK Filename
         run: |
-          cp app/build/outputs/apk/release/app-release.apk Oddhay-HSC-PDF-v1.8.5.apk
+          cp app/build/outputs/apk/release/app-release.apk Oddhay-HSC-PDF-v1.8.6.apk
           cp app/build/outputs/apk/release/app-release.apk Oddhay-HSC-PDF-latest.apk
-          ls -lh Oddhay-HSC-PDF-v1.8.5.apk Oddhay-HSC-PDF-latest.apk
+          ls -lh Oddhay-HSC-PDF-v1.8.6.apk Oddhay-HSC-PDF-latest.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.8.5
-          name: "অধ্যায় (Oddhay) HSC PDF v1.8.5"
-          body: "M3 Expressive HSC Science PDF Vault v1.8.5 — সেটিংস থেকে কাস্টম অধ্যায় সোয়াইপ-টু-ডিলিট অপশন (শুধুমাত্র কাস্টম অধ্যায়ের জন্য, কনফার্মেশনসহ) এবং পিডিএফ ডিলিট বাটনের প্রথম ক্লিকেই তাৎক্ষণিক রেসপন্স ফিক্স।"
+          tag_name: v1.8.6
+          name: "অধ্যায় (Oddhay) HSC PDF v1.8.6"
+          body: "M3 Expressive HSC Science PDF Vault v1.8.6 — সেটিংস থেকে 'নতুন কাস্টম অধ্যায় যোগ করুন' বাটন দেখানো/লুকানোর টগল (ডিফল্টভাবে চালু), কাস্টম অধ্যায় সোয়াইপ-টু-ডিলিট এবং প্রথম ক্লিকেই পিডিএফ ডিলিট ফিক্স।"
           make_latest: "true"
           fail_on_unmatched_files: true
           files: |
-            Oddhay-HSC-PDF-v1.8.5.apk
+            Oddhay-HSC-PDF-v1.8.6.apk
             Oddhay-HSC-PDF-latest.apk

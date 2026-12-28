@@ -894,49 +894,51 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
         })
       )}
 
-      {/* Add Custom Chapter Section — cleanly spaced well above the FAB */}
-      <div style={{ marginTop: 22, paddingBottom: 16 }}>
-        {addingChapter ? (
-          <form onSubmit={handleCreateChapter} className="hero-surface" style={{ marginBottom: 0 }}>
-            <div className="field-group">
-              <label className="field-label" htmlFor="custom-chapter-input">
-                নতুন অধ্যায়ের নাম ({formatBengaliOrdinalChapter(sortedChapters.length + 1)})
-              </label>
-              <input
-                id="custom-chapter-input"
-                type="text"
-                className="m3e-input"
-                placeholder="যেমন: মডেল টেস্ট ও বোর্ড প্রশ্ন"
-                value={newChapterTitle}
-                onChange={(e) => setNewChapterTitle(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
-              <SpringButton type="submit" variant="filled" compact>
-                অধ্যায় সেভ করুন
-              </SpringButton>
-              <SpringButton
-                type="button"
-                variant="outlined"
-                compact
-                onClick={() => setAddingChapter(false)}
-              >
-                বাতিল
-              </SpringButton>
-            </div>
-          </form>
-        ) : (
-          <SpringButton
-            variant="outlined"
-            fullWidth
-            onClick={() => setAddingChapter(true)}
-          >
-            <IconPlus size={18} />
-            <span>নতুন কাস্টম অধ্যায় যোগ করুন</span>
-          </SpringButton>
-        )}
-      </div>
+      {/* Add Custom Chapter Section — controlled from Settings (default ON) */}
+      {prefs.showAddCustomChapterButton ? (
+        <div style={{ marginTop: 22, paddingBottom: 16 }}>
+          {addingChapter ? (
+            <form onSubmit={handleCreateChapter} className="hero-surface" style={{ marginBottom: 0 }}>
+              <div className="field-group">
+                <label className="field-label" htmlFor="custom-chapter-input">
+                  নতুন অধ্যায়ের নাম ({formatBengaliOrdinalChapter(sortedChapters.length + 1)})
+                </label>
+                <input
+                  id="custom-chapter-input"
+                  type="text"
+                  className="m3e-input"
+                  placeholder="যেমন: মডেল টেস্ট ও বোর্ড প্রশ্ন"
+                  value={newChapterTitle}
+                  onChange={(e) => setNewChapterTitle(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+                <SpringButton type="submit" variant="filled" compact>
+                  অধ্যায় সেভ করুন
+                </SpringButton>
+                <SpringButton
+                  type="button"
+                  variant="outlined"
+                  compact
+                  onClick={() => setAddingChapter(false)}
+                >
+                  বাতিল
+                </SpringButton>
+              </div>
+            </form>
+          ) : (
+            <SpringButton
+              variant="outlined"
+              fullWidth
+              onClick={() => setAddingChapter(true)}
+            >
+              <IconPlus size={18} />
+              <span>নতুন কাস্টম অধ্যায় যোগ করুন</span>
+            </SpringButton>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 });

@@ -119,6 +119,7 @@ export interface UserPreferences {
   showEmptyChapters: boolean;
   showChapterChevron: boolean;
   showFloatingAddButton: boolean;
+  showAddCustomChapterButton: boolean;
   enableCustomChapterDelete: boolean;
   defaultOpenMode: 'sheet' | 'drive-share' | 'in-app';
 }
