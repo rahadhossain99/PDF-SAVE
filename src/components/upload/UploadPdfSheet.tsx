@@ -236,12 +236,18 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
           role="button"
           tabIndex={0}
           onClick={() => {
-            if (!saving && !validating) fileInputRef.current?.click();
+            if (!saving && !validating) {
+              triggerHaptic('tap');
+              fileInputRef.current?.click();
+            }
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              if (!saving && !validating) fileInputRef.current?.click();
+              if (!saving && !validating) {
+                triggerHaptic('tap');
+                fileInputRef.current?.click();
+              }
             }
           }}
           onDragOver={(e) => {
@@ -329,7 +335,7 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
                     <button
                       type="button"
                       className="icon-btn ghost"
-                      style={{ width: 34, height: 34 }}
+                      style={{ width: 38, height: 38 }}
                       aria-label="তালিকা থেকে সরান"
                       disabled={saving}
                       onClick={() => removeQueuedItem(item.localKey)}
@@ -359,7 +365,10 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
             id="pdf-subject-select"
             className="m3e-select"
             value={subjectId}
-            onChange={(e) => handleSubjectChange(e.target.value as SubjectId)}
+            onChange={(e) => {
+              triggerHaptic('tick');
+              handleSubjectChange(e.target.value as SubjectId);
+            }}
           >
             {HSC_SUBJECTS.map((sub) => (
               <option key={sub.id} value={sub.id}>
@@ -378,7 +387,10 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
             id="pdf-chapter-select"
             className="m3e-select"
             value={chapterId}
-            onChange={(e) => setChapterId(e.target.value)}
+            onChange={(e) => {
+              triggerHaptic('tick');
+              setChapterId(e.target.value);
+            }}
           >
             {chapters.map((ch) => (
               <option key={ch.id} value={ch.id}>
@@ -411,13 +423,13 @@ export const UploadPdfSheet: React.FC<UploadPdfSheetProps> = ({
         {queuedItems.length <= 1 ? (
           <div className="field-group">
             <label className="field-label" htmlFor="pdf-drive-url">
-              গুগল ড্রাইভ লিংক (ঐচ্ছিক)
+              সংযুক্ত লিংক (ঐচ্ছিক — YouTube, Google Drive বা যেকোনো লিংক)
             </label>
             <input
               id="pdf-drive-url"
               type="url"
               className="m3e-input"
-              placeholder="https://drive.google.com/file/d/..."
+              placeholder="https://youtube.com/... বা https://drive.google.com/..."
               value={driveUrl}
               onChange={(e) => setDriveUrl(e.target.value)}
             />

@@ -17,18 +17,19 @@ const baseProps = (size: number, className?: string) => ({
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
   className,
+  style: { flexShrink: 0 },
   'aria-hidden': true as const
 });
 
 export const IconLibrary: React.FC<IconProps> = ({ size = 22, filled, className }) => (
   <svg {...baseProps(size, className)}>
     <path
-      d="M4 19.5V5.8A1.8 1.8 0 0 1 5.8 4H12v16H5.8A1.8 1.8 0 0 1 4 19.5Z"
+      d="M4 18.2V5.8A1.8 1.8 0 0 1 5.8 4H12v16H5.8A1.8 1.8 0 0 1 4 18.2Z"
       fill={filled ? 'currentColor' : 'none'}
       fillOpacity={filled ? 0.22 : 0}
     />
     <path
-      d="M20 19.5V5.8A1.8 1.8 0 0 0 18.2 4H12v16h6.2a1.8 1.8 0 0 0 1.8-1.8Z"
+      d="M20 18.2V5.8A1.8 1.8 0 0 0 18.2 4H12v16h6.2a1.8 1.8 0 0 0 1.8-1.8Z"
       fill={filled ? 'currentColor' : 'none'}
       fillOpacity={filled ? 0.14 : 0}
     />
@@ -91,11 +92,34 @@ export const IconGoogleDrive: React.FC<IconProps> = ({ size = 20, className }) =
     viewBox="0 0 24 24"
     fill="none"
     className={className}
+    style={{ flexShrink: 0 }}
     aria-hidden="true"
   >
     <path d="M8.5 3.5h7l6.2 10.8h-7L8.5 3.5Z" fill="#FFBA00" />
     <path d="M2.3 14.3 8.5 3.5 12 9.6 5.8 20.4l-3.5-6.1Z" fill="#00AC47" />
     <path d="M5.8 20.4 9.3 14.3h12.4l-3.5 6.1H5.8Z" fill="#2684FC" />
+  </svg>
+);
+
+export const IconYouTube: React.FC<IconProps> = ({ size = 20, className }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    className={className}
+    style={{ flexShrink: 0 }}
+    aria-hidden="true"
+  >
+    <rect x="2" y="4.8" width="20" height="14.4" rx="4.2" fill="#FF0000" />
+    <path d="M10 9.1 15.6 12 10 14.9V9.1Z" fill="#FFFFFF" />
+  </svg>
+);
+
+export const IconLink: React.FC<IconProps> = ({ size = 19, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M10 13a5 5 0 0 0 7.54.54l2.4-2.4a5 5 0 0 0-7.07-7.07l-1.38 1.38" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-2.4 2.4a5 5 0 0 0 7.07 7.07l1.37-1.38" />
   </svg>
 );
 

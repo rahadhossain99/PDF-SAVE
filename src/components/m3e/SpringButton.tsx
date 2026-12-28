@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { triggerHaptic } from '../../physics/haptics';
 import { playMicroSound } from '../../physics/microAcoustics';
 
@@ -28,23 +28,40 @@ export const SpringButton: React.FC<SpringButtonProps> = ({
   haptic = 'tap',
   className = '',
   onClick,
+  onPointerDown,
   children,
   ...rest
 }) => {
   const [ripples, setRipples] = useState<RippleItem[]>([]);
+  const firedOnPointerRef = useRef(false);
 
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const spawnFeedback = (target: HTMLButtonElement, clientX: number, clientY: number) => {
     if (!prefersReducedMotion()) {
-      const rect = e.currentTarget.getBoundingClientRect();
+      const rect = target.getBoundingClientRect();
       const size = Math.max(rect.width, rect.height) * 0.85;
-      const x = e.clientX ? e.clientX - rect.left - size / 2 : rect.width / 2 - size / 2;
-      const y = e.clientY ? e.clientY - rect.top - size / 2 : rect.height / 2 - size / 2;
+      const x = clientX ? clientX - rect.left - size / 2 : rect.width / 2 - size / 2;
+      const y = clientY ? clientY - rect.top - size / 2 : rect.height / 2 - size / 2;
       const id = Date.now() + Math.random();
       setRipples((prev) => [...prev.slice(-1), { id, x, y, size }]);
     }
 
     triggerHaptic(haptic);
     playMicroSound(haptic === 'confirm' ? 'confirm' : 'tick');
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!rest.disabled && (e.pointerType !== 'mouse' || e.button === 0)) {
+      firedOnPointerRef.current = true;
+      spawnFeedback(e.currentTarget, e.clientX, e.clientY);
+    }
+    onPointerDown?.(e);
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!firedOnPointerRef.current && !rest.disabled) {
+      spawnFeedback(e.currentTarget, e.clientX, e.clientY);
+    }
+    firedOnPointerRef.current = false;
     onClick?.(e);
   };
 
@@ -52,6 +69,7 @@ export const SpringButton: React.FC<SpringButtonProps> = ({
     <button
       type="button"
       {...rest}
+      onPointerDown={handlePointerDown}
       onClick={handleClick}
       className={`m3e-btn ${variant} ${compact ? 'compact' : ''} ${fullWidth ? 'full' : ''} ${className}`}
     >

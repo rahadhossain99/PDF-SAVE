@@ -117,6 +117,8 @@ export interface UserPreferences {
   hapticsEnabled: boolean;
   acousticsEnabled: boolean;
   showEmptyChapters: boolean;
+  showChapterChevron: boolean;
+  showFloatingAddButton: boolean;
   defaultOpenMode: 'sheet' | 'drive-share' | 'in-app';
 }
 

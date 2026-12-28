@@ -9,11 +9,14 @@ import {
   IconEdit,
   IconEye,
   IconGoogleDrive,
+  IconLink,
   IconOpenExternal,
   IconStar,
-  IconTrash
+  IconTrash,
+  IconYouTube
 } from '../icons/Icons';
 import { formatFileSizeBn, formatRelativeDateBn, toBengaliDigits } from '../../utils/bengali';
+import { detectAttachedLinkKind } from '../../services/externalOpenService';
 import { triggerHaptic } from '../../physics/haptics';
 import { isRunningInAndroidApk } from '../../services/nativeBridge';
 
@@ -152,26 +155,17 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
             fontWeight: 600
           }}
         />
-        <button
+        <SpringButton
           type="submit"
+          variant="filled"
+          compact
+          haptic="confirm"
           disabled={busy}
-          style={{
-            height: 40,
-            padding: '0 14px',
-            borderRadius: 'var(--md-shape-full)',
-            background: 'var(--md-primary)',
-            color: 'var(--md-on-primary)',
-            fontSize: '0.84rem',
-            fontWeight: 700,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-            flexShrink: 0
-          }}
+          style={{ height: 40, minHeight: 40, flexShrink: 0 }}
         >
           <IconCheck size={16} />
           <span>সেভ</span>
-        </button>
+        </SpringButton>
       </form>
     ) : undefined;
 
@@ -180,7 +174,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
       <button
         type="button"
         className="icon-btn tonal"
-        style={{ width: 38, height: 38 }}
+        style={{ width: 40, height: 40 }}
         aria-label="শিরোনাম এডিট করুন"
         title="শিরোনাম এডিট করুন"
         onClick={() => {
@@ -192,6 +186,8 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
         <IconEdit size={17} />
       </button>
     ) : undefined;
+
+  const attachedLinkKind = detectAttachedLinkKind(doc.driveUrl);
 
   return (
     <ExpressiveSheet
@@ -233,6 +229,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
               className="m3e-select"
               value={subjectId}
               onChange={(e) => {
+                triggerHaptic('tick');
                 const nextSub = e.target.value as SubjectId;
                 setSubjectId(nextSub);
                 setChapterId(chaptersBySubject[nextSub]?.[0]?.id || '');
@@ -254,7 +251,10 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
               id="edit-pdf-chap"
               className="m3e-select"
               value={chapterId}
-              onChange={(e) => setChapterId(e.target.value)}
+              onChange={(e) => {
+                triggerHaptic('tick');
+                setChapterId(e.target.value);
+              }}
             >
               {editChapters.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -272,7 +272,10 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                   key={k}
                   type="button"
                   className={`filter-chip ${tag === k ? 'active' : ''}`}
-                  onClick={() => setTag(k)}
+                  onClick={() => {
+                    triggerHaptic('tick');
+                    setTag(k);
+                  }}
                 >
                   {PDF_TAG_META[k].labelBn}
                 </button>
@@ -282,13 +285,13 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
 
           <div className="field-group">
             <label className="field-label" htmlFor="edit-pdf-drive">
-              গুগল ড্রাইভ লিংক (ঐচ্ছিক)
+              সংযুক্ত লিংক (ঐচ্ছিক — YouTube, Google Drive বা যেকোনো লিংক)
             </label>
             <input
               id="edit-pdf-drive"
               type="url"
               className="m3e-input"
-              placeholder="https://drive.google.com/file/d/..."
+              placeholder="https://youtube.com/... বা https://drive.google.com/..."
               value={driveUrl}
               onChange={(e) => setDriveUrl(e.target.value)}
             />
@@ -307,7 +310,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: 10 }}>
-            <SpringButton type="submit" variant="filled" fullWidth disabled={busy}>
+            <SpringButton type="submit" variant="filled" fullWidth haptic="confirm" disabled={busy}>
               {busy ? 'সেভ হচ্ছে...' : 'পরিবর্তন সেভ করুন'}
             </SpringButton>
             <SpringButton
@@ -329,7 +332,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
             {doc.pageCountEstimate ? (
               <span className="tonal-pill tnum">{toBengaliDigits(doc.pageCountEstimate)} পৃষ্ঠা</span>
             ) : null}
-            <span className="tonal-pill">আপলোড: {formatRelativeDateBn(doc.createdAt)}</span>
+            <span className="tonal-pill tnum">আপলোড: {formatRelativeDateBn(doc.createdAt)}</span>
             {doc.readCount > 0 ? (
               <span className="tonal-pill tertiary tnum">
                 পড়া হয়েছে: {toBengaliDigits(doc.readCount)} বার
@@ -383,14 +386,29 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
               </SpringButton>
             </div>
 
-            {doc.driveUrl.trim() ? (
+            {attachedLinkKind ? (
               <SpringButton
                 variant="secondary-tonal"
                 fullWidth
+                haptic="confirm"
                 onClick={() => onOpenDriveLink(doc)}
               >
-                <IconOpenExternal size={18} />
-                <span>সংযুক্ত Google Drive লিংক খুলুন</span>
+                {attachedLinkKind === 'youtube' ? (
+                  <>
+                    <IconYouTube size={20} />
+                    <span>YouTube-এ ভিডিওটি দেখুন</span>
+                  </>
+                ) : attachedLinkKind === 'drive' ? (
+                  <>
+                    <IconGoogleDrive size={18} />
+                    <span>Google Drive-এ ফাইলটি দেখুন</span>
+                  </>
+                ) : (
+                  <>
+                    <IconLink size={18} />
+                    <span>সংযুক্ত লিংক খুলুন</span>
+                  </>
+                )}
               </SpringButton>
             ) : null}
           </div>
@@ -437,7 +455,7 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
                     ? '2px solid var(--md-primary)'
                     : '2px solid var(--md-outline-variant)',
                   transition:
-                    'background-color 180ms var(--md-ease-effects), border-color 180ms var(--md-ease-effects), transform 220ms var(--md-ease-spatial)',
+                    'background-color 180ms var(--md-ease-effects), border-color 180ms var(--md-ease-effects), transform var(--md-dur-fast-spatial) var(--md-spring-fast-spatial)',
                   transform: doc.isRead ? 'scale(1)' : 'scale(0.94)'
                 }}
               >
@@ -466,7 +484,10 @@ export const PdfActionModal: React.FC<PdfActionModalProps> = ({
             <button
               type="button"
               className="connected-item"
-              onClick={() => onDownload(doc)}
+              onClick={() => {
+                triggerHaptic('confirm');
+                onDownload(doc);
+              }}
             >
               <IconDownload size={20} />
               <div style={{ flex: 1 }}>

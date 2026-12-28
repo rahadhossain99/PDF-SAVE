@@ -6,10 +6,9 @@ import { ExpressiveSheet } from '../m3e/ExpressiveSheet';
 import { SpringButton } from '../m3e/SpringButton';
 import { WavyProgress } from '../m3e/WavyProgress';
 import {
+  IconCheck,
   IconDownload,
   IconInstallApp,
-  IconMoon,
-  IconSun,
   IconTrash,
   IconUploadPdf
 } from '../icons/Icons';
@@ -18,6 +17,7 @@ import { exportFullBackupJson, restoreFullBackupJson } from '../../db/backupServ
 import { isRunningStandalonePwa } from '../../services/pwaService';
 import { isRunningInAndroidApk } from '../../services/nativeBridge';
 import { setHapticsEnabled, triggerHaptic } from '../../physics/haptics';
+import { playMicroSound, setAcousticsEnabled } from '../../physics/microAcoustics';
 
 interface SettingsViewProps {
   stats: StorageStats;
@@ -29,9 +29,9 @@ interface SettingsViewProps {
 }
 
 const FONT_OPTIONS: { id: BengaliFontId; nameBn: string; sample: string }[] = [
-  { id: 'noto', nameBn: 'Noto Sans Bengali (ডিফল্ট)', sample: 'পরিচ্ছন্ন আধুনিক বাংলা' },
-  { id: 'anek', nameBn: 'Anek Bangla', sample: 'প্রশস্ত এক্সপ্রেসিভ শিরোনাম' },
-  { id: 'mina', nameBn: 'Mina', sample: 'জ্যামিতিক মিনিমালিস্ট' }
+  { id: 'noto', nameBn: 'নোটো সান্স বাংলা (ডিফল্ট)', sample: 'পরিচ্ছন্ন আধুনিক বাংলা' },
+  { id: 'anek', nameBn: 'অনেক বাংলা', sample: 'প্রশস্ত এক্সপ্রেসিভ শিরোনাম' },
+  { id: 'mina', nameBn: 'মিনা', sample: 'জ্যামিতিক মিনিমালিস্ট' }
 ];
 
 export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
@@ -42,7 +42,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   onAfterRestore,
   onNotify
 }) => {
-  const { prefs, updatePrefs, setPalette, setColorMode, setFont } = useTheme();
+  const { prefs, updatePrefs, setPalette, setFont } = useTheme();
   const [confirmReset, setConfirmReset] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -59,9 +59,9 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
   const handleDownloadBackup = async () => {
     if (exporting || restoring) return;
     setExporting(true);
-    triggerHaptic('confirm');
     try {
       const res = await exportFullBackupJson(prefs);
+      triggerHaptic('confirm');
       if (res.savedToAndroidDownloads) {
         onNotify(
           `ব্যাকআপ ডাউনলোড সফল হয়েছে! Downloads ফোল্ডারে (${res.fileName}) সেভ হয়েছে।`,
@@ -74,6 +74,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
         );
       }
     } catch {
+      triggerHaptic('reject');
       onNotify('ব্যাকআপ ডাউনলোড করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।', 'error');
     } finally {
       setExporting(false);
@@ -86,18 +87,19 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     if (!file || restoring || exporting) return;
 
     setRestoring(true);
-    triggerHaptic('confirm');
     try {
       const res = await restoreFullBackupJson(file);
       if (res.restoredPrefs) {
         updatePrefs(res.restoredPrefs);
       }
       await onAfterRestore();
+      triggerHaptic('confirm');
       onNotify(
         `ব্যাকআপ আপলোড সফল হয়েছে! ${toBengaliDigits(res.restoredDocs)}টি পিডিএফ ও সব সেটিং আগের মতো ফিরিয়ে আনা হয়েছে।`,
         'success'
       );
     } catch (err) {
+      triggerHaptic('reject');
       const msg =
         err instanceof Error && err.message
           ? err.message
@@ -108,21 +110,44 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     }
   };
 
+  const toggleHaptics = () => {
+    const next = !prefs.hapticsEnabled;
+    setHapticsEnabled(next);
+    updatePrefs({ hapticsEnabled: next });
+    if (next) triggerHaptic('toggle');
+  };
+
+  const toggleAcoustics = () => {
+    const next = !prefs.acousticsEnabled;
+    setAcousticsEnabled(next);
+    updatePrefs({ acousticsEnabled: next });
+    triggerHaptic('toggle');
+    if (next) playMicroSound('tick');
+  };
+
+  const toggleEmptyChapters = () => {
+    updatePrefs({ showEmptyChapters: !prefs.showEmptyChapters });
+    triggerHaptic('toggle');
+  };
+
+  const toggleChapterChevron = () => {
+    updatePrefs({ showChapterChevron: !prefs.showChapterChevron });
+    triggerHaptic('toggle');
+  };
+
+  const toggleFloatingAddButton = () => {
+    updatePrefs({ showFloatingAddButton: !prefs.showFloatingAddButton });
+    triggerHaptic('toggle');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-      <div>
-        <h1 className="type-headline">সেটিংস ও কাস্টমাইজেশন</h1>
-        <p className="type-caption" style={{ marginTop: 2 }}>
-          M3 Expressive থিম, বাংলা ফন্ট, অফলাইন স্টোরেজ ও সম্পূর্ণ ব্যাকআপ
-        </p>
-      </div>
-
       {/* PWA Install Card (hidden inside Android APK) */}
       {!inAndroidApk ? (
         <section className="hero-surface" style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <h2 className="type-title-md">হোম স্ক্রিনে অ্যাপ ইনস্টল করুন (PWA)</h2>
+              <h2 className="type-title-md">হোম স্ক্রিনে অ্যাপ ইনস্টল করুন</h2>
               <p className="type-caption" style={{ marginTop: 4 }}>
                 {isInstalled
                   ? 'অধ্যায় ইতিমধ্যেই আপনার ডিভাইসে অ্যাপ হিসেবে ইনস্টল করা আছে।'
@@ -141,20 +166,9 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
 
       {/* 11 Approved Sunlit Pastel-Tonal Palettes */}
       <section>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <h2 className="type-title-lg">রঙের প্যালেট (১১টি M3 Expressive থিম)</h2>
-          <SpringButton
-            variant="tonal"
-            compact
-            onClick={() => {
-              triggerHaptic('toggle');
-              setColorMode(prefs.colorMode === 'light' ? 'dark' : 'light');
-            }}
-          >
-            {prefs.colorMode === 'light' ? <IconMoon size={16} /> : <IconSun size={16} />}
-            <span>{prefs.colorMode === 'light' ? 'ডার্ক মোড' : 'লাইট মোড'}</span>
-          </SpringButton>
-        </div>
+        <h2 className="type-title-lg" style={{ marginBottom: 10 }}>
+          রঙের থিম
+        </h2>
 
         <div className="palette-grid">
           {M3E_PALETTES.map((p) => {
@@ -165,8 +179,10 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 type="button"
                 className={`palette-card ${active ? 'active' : ''}`}
                 onClick={() => {
-                  triggerHaptic('tick');
-                  setPalette(p.id);
+                  if (!active) {
+                    triggerHaptic('tick');
+                    setPalette(p.id);
+                  }
                 }}
               >
                 <div
@@ -175,8 +191,22 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                     background: `linear-gradient(135deg, ${p.gradientStart}, ${p.gradientEnd})`
                   }}
                 />
-                <div className="type-label">{p.nameBn}</div>
-                <div className="type-caption">{p.nameEn}</div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    width: '100%'
+                  }}
+                >
+                  <span className="type-label">{p.nameBn}</span>
+                  {active ? (
+                    <span style={{ color: 'var(--md-primary)', display: 'inline-flex' }}>
+                      <IconCheck size={16} />
+                    </span>
+                  ) : null}
+                </div>
               </button>
             );
           })}
@@ -186,7 +216,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
       {/* Bengali Multi-Script Font Switcher */}
       <section>
         <h2 className="type-title-lg" style={{ marginBottom: 10 }}>
-          বাংলা ফন্ট নির্বাচন
+          বাংলা ফন্ট
         </h2>
         <div className="connected-group">
           {FONT_OPTIONS.map((f) => {
@@ -197,93 +227,170 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 type="button"
                 className={`connected-item ${active ? 'selected' : ''}`}
                 onClick={() => {
-                  triggerHaptic('tick');
-                  setFont(f.id);
+                  if (!active) {
+                    triggerHaptic('tick');
+                    setFont(f.id);
+                  }
                 }}
               >
                 <div style={{ flex: 1 }}>
                   <div className="type-title-md">{f.nameBn}</div>
                   <div className="type-caption">{f.sample}</div>
                 </div>
-                <span className="type-label">{active ? 'সক্রিয়' : 'নির্বাচন'}</span>
+                {active ? (
+                  <span style={{ display: 'inline-flex', color: 'var(--md-on-primary-container)' }}>
+                    <IconCheck size={19} />
+                  </span>
+                ) : null}
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* Haptics & Experience Toggles */}
+      {/* Haptics & Interface Preferences */}
       <section>
         <h2 className="type-title-lg" style={{ marginBottom: 10 }}>
-          ট্যাকটাইল ও অভিজ্ঞতা
+          স্পর্শ ও ইন্টারফেস
         </h2>
         <div className="connected-group">
-          <div className="connected-item" style={{ cursor: 'default' }}>
+          <div
+            role="button"
+            tabIndex={0}
+            className="connected-item"
+            onClick={toggleHaptics}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleHaptics();
+              }
+            }}
+          >
             <div style={{ flex: 1 }}>
               <div className="type-title-md">হ্যাপটিক ভাইব্রেশন</div>
               <div className="type-caption">বাটন ও ট্যাবে সূক্ষ্ম স্পর্শ অনুভূতি</div>
             </div>
-            <button
-              type="button"
+            <span
               role="switch"
               aria-checked={prefs.hapticsEnabled}
+              aria-label="হ্যাপটিক ভাইব্রেশন"
               className={`m3e-switch ${prefs.hapticsEnabled ? 'on' : ''}`}
-              onClick={() => {
-                const next = !prefs.hapticsEnabled;
-                setHapticsEnabled(next);
-                updatePrefs({ hapticsEnabled: next });
-                if (next) triggerHaptic('toggle');
-              }}
             >
               <span className="m3e-switch-thumb" />
-            </button>
+            </span>
           </div>
 
-          <div className="connected-item" style={{ cursor: 'default' }}>
+          <div
+            role="button"
+            tabIndex={0}
+            className="connected-item"
+            onClick={toggleAcoustics}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleAcoustics();
+              }
+            }}
+          >
             <div style={{ flex: 1 }}>
-              <div className="type-title-md">মাইক্রো-অ্যাকোস্টিক সাউন্ড</div>
+              <div className="type-title-md">ট্যাপ সাউন্ড</div>
               <div className="type-caption">ট্যাপ ও সেভ করার সময় মৃদু সাউন্ড</div>
             </div>
-            <button
-              type="button"
+            <span
               role="switch"
               aria-checked={prefs.acousticsEnabled}
+              aria-label="ট্যাপ সাউন্ড"
               className={`m3e-switch ${prefs.acousticsEnabled ? 'on' : ''}`}
-              onClick={() => {
-                updatePrefs({ acousticsEnabled: !prefs.acousticsEnabled });
-                triggerHaptic('toggle');
-              }}
             >
               <span className="m3e-switch-thumb" />
-            </button>
+            </span>
           </div>
 
-          <div className="connected-item" style={{ cursor: 'default' }}>
+          <div
+            role="button"
+            tabIndex={0}
+            className="connected-item"
+            onClick={toggleEmptyChapters}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleEmptyChapters();
+              }
+            }}
+          >
             <div style={{ flex: 1 }}>
               <div className="type-title-md">খালি অধ্যায়গুলো দেখাও</div>
               <div className="type-caption">পিডিএফ না থাকলেও সব অধ্যায়ের সিরিয়াল দেখাবে</div>
             </div>
-            <button
-              type="button"
+            <span
               role="switch"
               aria-checked={prefs.showEmptyChapters}
+              aria-label="খালি অধ্যায়গুলো দেখাও"
               className={`m3e-switch ${prefs.showEmptyChapters ? 'on' : ''}`}
-              onClick={() => {
-                updatePrefs({ showEmptyChapters: !prefs.showEmptyChapters });
-                triggerHaptic('toggle');
-              }}
             >
               <span className="m3e-switch-thumb" />
-            </button>
+            </span>
+          </div>
+
+          <div
+            role="button"
+            tabIndex={0}
+            className="connected-item"
+            onClick={toggleChapterChevron}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleChapterChevron();
+              }
+            }}
+          >
+            <div style={{ flex: 1 }}>
+              <div className="type-title-md">অধ্যায়ের ড্রপডাউন আইকন দেখান</div>
+              <div className="type-caption">অধ্যায়ের '+' বাটনের পাশে নিচমুখী আইকন (∨) দেখাবে</div>
+            </div>
+            <span
+              role="switch"
+              aria-checked={prefs.showChapterChevron}
+              aria-label="অধ্যায়ের ড্রপডাউন আইকন দেখান"
+              className={`m3e-switch ${prefs.showChapterChevron ? 'on' : ''}`}
+            >
+              <span className="m3e-switch-thumb" />
+            </span>
+          </div>
+
+          <div
+            role="button"
+            tabIndex={0}
+            className="connected-item"
+            onClick={toggleFloatingAddButton}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleFloatingAddButton();
+              }
+            }}
+          >
+            <div style={{ flex: 1 }}>
+              <div className="type-title-md">ভাসমান 'পিডিএফ যোগ করুন' বাটন দেখান</div>
+              <div className="type-caption">স্ক্রিনের নিচে ডানদিকে দ্রুত আপলোড বাটন দেখাবে</div>
+            </div>
+            <span
+              role="switch"
+              aria-checked={prefs.showFloatingAddButton}
+              aria-label="ভাসমান 'পিডিএফ যোগ করুন' বাটন দেখান"
+              className={`m3e-switch ${prefs.showFloatingAddButton ? 'on' : ''}`}
+            >
+              <span className="m3e-switch-thumb" />
+            </span>
           </div>
         </div>
       </section>
 
       {/* Offline Storage & Full JSON Backup/Restore */}
       <section className="hero-surface" style={{ marginBottom: 0 }}>
-        <h2 className="type-title-md">অফলাইন স্টোরেজ ও ব্যাকআপ (JSON)</h2>
+        <h2 className="type-title-md">অফলাইন স্টোরেজ ও ব্যাকআপ</h2>
         <p className="type-caption" style={{ marginTop: 4 }}>
-          ব্যাকআপ ডাউনলোড করে রাখলে অ্যাপ ডিলিট করলেও পরে JSON ফাইল আপলোড করে সব পিডিএফ, সিরিয়াল ও সেটিং আগের মতো ফিরিয়ে আনতে পারবেন।
+          ব্যাকআপ ডাউনলোড করে রাখলে অ্যাপ ডিলিট করলেও পরে ফাইল আপলোড করে সব পিডিএফ, সিরিয়াল ও সেটিং আগের মতো ফিরিয়ে আনতে পারবেন।
         </p>
         <div
           style={{
@@ -330,7 +437,6 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
             fullWidth
             disabled={exporting || restoring}
             onClick={() => {
-              triggerHaptic('tick');
               restoreInputRef.current?.click();
             }}
           >
@@ -374,6 +480,7 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
                 await onClearAllData();
                 setConfirmReset(false);
               } catch {
+                triggerHaptic('reject');
                 onNotify('ডেটা মুছতে সমস্যা হয়েছে।', 'error');
               } finally {
                 setClearing(false);

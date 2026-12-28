@@ -183,11 +183,6 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
       e.preventDefault();
       moveDragToY(e.clientY);
     };
-    const onTouchMove = (e: TouchEvent) => {
-      if (!dragRef.current || !e.touches.length) return;
-      e.preventDefault();
-      moveDragToY(e.touches[0].clientY);
-    };
     const onEnd = () => {
       void finishDrag();
     };
@@ -195,9 +190,6 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
     window.addEventListener('pointermove', onPointerMove, { passive: false });
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('touchend', onEnd);
-    window.addEventListener('touchcancel', onEnd);
     window.addEventListener('blur', onEnd);
 
     return () => {
@@ -205,9 +197,6 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onEnd);
       window.removeEventListener('pointercancel', onEnd);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
       window.removeEventListener('blur', onEnd);
     };
   }, [isDraggingAny, moveDragToY, finishDrag]);
@@ -316,7 +305,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
           <WavyProgress
             value={sortedChapters.length > 0 ? coveredCount / sortedChapters.length : 0}
             height={9}
-            accentColor={subject.accentHex}
+            accentColor={isDark ? subject.darkOnContainerHex : subject.accentHex}
           />
         </div>
 
@@ -324,7 +313,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
         <div className="chip-wrap" style={{ marginTop: 14 }}>
           <button
             type="button"
-            className={`filter-chip ${activeTag === 'all' ? 'active' : ''}`}
+            className={`filter-chip tnum ${activeTag === 'all' ? 'active' : ''}`}
             onClick={() => {
               triggerHaptic('tick');
               setActiveTag('all');
@@ -339,7 +328,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
               <button
                 key={tagKey}
                 type="button"
-                className={`filter-chip ${activeTag === tagKey ? 'active' : ''}`}
+                className={`filter-chip tnum ${activeTag === tagKey ? 'active' : ''}`}
                 onClick={() => {
                   triggerHaptic('tick');
                   setActiveTag(tagKey);
@@ -408,6 +397,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
                 }`}
                 role="button"
                 tabIndex={0}
+                aria-expanded={isExpanded}
                 onClick={() => toggleCollapse(chapter.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -433,7 +423,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
                   <button
                     type="button"
                     className="icon-btn tonal"
-                    style={{ width: 34, height: 34 }}
+                    style={{ width: 38, height: 38 }}
                     title={`${chapter.ordinalBn}-এ পিডিএফ যোগ করুন`}
                     aria-label={`${chapter.ordinalBn}-এ পিডিএফ যোগ করুন`}
                     onClick={(e) => {
@@ -444,61 +434,68 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
                   >
                     <IconPlus size={17} />
                   </button>
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 240ms var(--md-ease-spatial)'
-                    }}
-                  >
-                    <IconChevronDown size={19} />
-                  </span>
+                  {prefs.showChapterChevron ? (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform var(--md-dur-fast-spatial) var(--md-spring-fast-spatial)'
+                      }}
+                    >
+                      <IconChevronDown size={19} />
+                    </span>
+                  ) : null}
                 </div>
               </div>
 
-              {isExpanded ? (
-                <div className="chapter-body">
-                  {items.length > 0 ? (
-                    <>
-                      <div className="connected-group">
-                        {items.map((doc, idx) => (
-                          <PdfListItem
-                            key={doc.id}
-                            doc={doc}
-                            serialNumber={idx + 1}
-                            canReorder={canReorder}
-                            isDragging={dragState?.draggingId === doc.id}
-                            isSettled={settledId === doc.id}
-                            dragOffsetY={dragState?.draggingId === doc.id ? dragState.offsetY : 0}
-                            onGripPointerDown={(e) => handleGripPointerDown(chapter.id, doc.id, e)}
-                            onSelect={onSelectPdf}
-                            onQuickOpenDrive={onQuickOpenDrive}
-                            onToggleStar={onToggleStar}
-                            onRequestDelete={onRequestDelete}
-                          />
-                        ))}
-                      </div>
-                      {canReorder ? (
-                        <div className="type-caption" style={{ padding: '6px 10px 2px', fontSize: '0.72rem' }}>
-                          বামদিকের ডট আইকন ধরে উপরে-নিচে টেনে সিরিয়াল বদলান
+              <div
+                className={`chapter-collapse-grid ${isExpanded ? 'expanded' : ''}`}
+                aria-hidden={!isExpanded}
+              >
+                <div className="chapter-collapse-inner">
+                  <div className="chapter-body">
+                    {items.length > 0 ? (
+                      <>
+                        <div className="connected-group">
+                          {items.map((doc, idx) => (
+                            <PdfListItem
+                              key={doc.id}
+                              doc={doc}
+                              serialNumber={idx + 1}
+                              canReorder={canReorder}
+                              isDragging={dragState?.draggingId === doc.id}
+                              isSettled={settledId === doc.id}
+                              dragOffsetY={dragState?.draggingId === doc.id ? dragState.offsetY : 0}
+                              onGripPointerDown={(e) => handleGripPointerDown(chapter.id, doc.id, e)}
+                              onSelect={onSelectPdf}
+                              onQuickOpenDrive={onQuickOpenDrive}
+                              onToggleStar={onToggleStar}
+                              onRequestDelete={onRequestDelete}
+                            />
+                          ))}
                         </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <div className="chapter-empty-row">
-                      <span>এই অধ্যায়ে এখনো কোনো পিডিএফ যোগ করা হয়নি</span>
-                      <SpringButton
-                        variant="tonal"
-                        compact
-                        onClick={() => onUploadToChapter(subject.id, chapter.id)}
-                      >
-                        <IconPlus size={15} />
-                        <span>যোগ করুন</span>
-                      </SpringButton>
-                    </div>
-                  )}
+                        {canReorder ? (
+                          <div className="type-caption" style={{ padding: '6px 10px 2px', fontSize: '0.74rem' }}>
+                            বামদিকের ডট আইকন ধরে উপরে-নিচে টেনে সিরিয়াল বদলান
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <div className="chapter-empty-row">
+                        <span>এই অধ্যায়ে এখনো কোনো পিডিএফ যোগ করা হয়নি</span>
+                        <SpringButton
+                          variant="tonal"
+                          compact
+                          onClick={() => onUploadToChapter(subject.id, chapter.id)}
+                        >
+                          <IconPlus size={15} />
+                          <span>যোগ করুন</span>
+                        </SpringButton>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              ) : null}
+              </div>
             </section>
           );
         })

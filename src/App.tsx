@@ -23,12 +23,13 @@ import {
   updatePdfSortOrders
 } from './db/indexedDb';
 import {
+  detectAttachedLinkKind,
   downloadPdfToDevice,
   openPdfInGoogleDriveOrExternalApp,
   openPdfInNativeAppReader,
   openPdfInNewTab
 } from './services/externalOpenService';
-import { isRunningInAndroidApk } from './services/nativeBridge';
+import { isRunningInAndroidApk, setAndroidBackInterceptEnabled } from './services/nativeBridge';
 import {
   isRunningStandalonePwa,
   promptPwaInstall,
@@ -321,9 +322,22 @@ export const App: React.FC = () => {
     [recordOpen, notify]
   );
 
-  const handleQuickOpenDrive = useCallback(
+  const handleOpenInGoogleDriveDirect = useCallback(
     (doc: PdfDocumentMeta) => {
       void handleOpenInDriveOrExternal(doc, 'drive-direct');
+    },
+    [handleOpenInDriveOrExternal]
+  );
+
+  // Smart PDF card quick-action: opens YouTube or Web link directly if attached, otherwise opens PDF in Google Drive
+  const handleQuickOpenCardLink = useCallback(
+    (doc: PdfDocumentMeta) => {
+      const linkKind = detectAttachedLinkKind(doc.driveUrl);
+      if (linkKind === 'youtube' || linkKind === 'web') {
+        void handleOpenInDriveOrExternal(doc, 'drive-link');
+      } else {
+        void handleOpenInDriveOrExternal(doc, 'drive-direct');
+      }
     },
     [handleOpenInDriveOrExternal]
   );
@@ -372,11 +386,18 @@ export const App: React.FC = () => {
 
   const handleDownload = useCallback(
     async (doc: PdfDocumentMeta) => {
-      const ok = await downloadPdfToDevice(doc);
-      notify(
-        ok ? 'পিডিএফ ডাউনলোড শুরু হয়েছে।' : 'ডাউনলোড করা যায়নি।',
-        ok ? 'success' : 'error'
-      );
+      const res = await downloadPdfToDevice(doc);
+      if (res.ok) {
+        notify(
+          isRunningInAndroidApk() && res.savedFileName
+            ? `Downloads ফোল্ডারে (${res.savedFileName}) সেভ হয়েছে।`
+            : 'পিডিএফ ডাউনলোড শুরু হয়েছে।',
+          'success'
+        );
+      } else {
+        triggerHaptic('reject');
+        notify('ডাউনলোড করা যায়নি।', 'error');
+      }
     },
     [notify]
   );
@@ -405,9 +426,29 @@ export const App: React.FC = () => {
 
   const handleUpdateDoc = useCallback(
     async (updated: PdfDocumentMeta) => {
-      await updatePdfMetadata(updated);
-      setDocs((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-      setActivePdfModal(updated);
+      const prevDoc = docsRef.current.find((d) => d.id === updated.id);
+      let finalDoc = updated;
+      if (
+        prevDoc &&
+        (prevDoc.subjectId !== updated.subjectId || prevDoc.chapterId !== updated.chapterId)
+      ) {
+        const targetDocs = docsRef.current.filter(
+          (d) =>
+            d.id !== updated.id &&
+            d.subjectId === updated.subjectId &&
+            d.chapterId === updated.chapterId
+        );
+        const maxSort = targetDocs.reduce((m, d) => Math.max(m, d.sortOrder || 0), 0);
+        finalDoc = { ...updated, sortOrder: maxSort + 1 };
+      }
+
+      await updatePdfMetadata(finalDoc);
+      setDocs((prev) =>
+        prev
+          .map((d) => (d.id === finalDoc.id ? finalDoc : d))
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
+      );
+      setActivePdfModal(finalDoc);
       notify('পিডিএফ তথ্য আপডেট করা হয়েছে।', 'success');
     },
     [notify]
@@ -466,6 +507,68 @@ export const App: React.FC = () => {
   const handleCloseActionModal = useCallback(() => setActivePdfModal(null), []);
   const handleCloseDeleteSheet = useCallback(() => setPendingDeleteDoc(null), []);
   const handleCloseInAppViewer = useCallback(() => setInAppViewerDoc(null), []);
+
+  // Scroll position restoration per tab/subject
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const prevViewKeyRef = useRef<string>(`${activeTab}:${selectedSubject}`);
+  const currentViewKey = `${activeTab}:${activeTab === 'library' ? selectedSubject : ''}`;
+
+  useEffect(() => {
+    const prevKey = prevViewKeyRef.current;
+    if (prevKey !== currentViewKey) {
+      scrollPositionsRef.current.set(prevKey, window.scrollY || 0);
+      prevViewKeyRef.current = currentViewKey;
+      const savedY = scrollPositionsRef.current.get(currentViewKey) || 0;
+      window.scrollTo(0, savedY);
+    }
+  }, [currentViewKey]);
+
+  // Native Android predictive back-stack integration
+  const canHandleBack =
+    Boolean(pendingDeleteDoc) ||
+    Boolean(inAppViewerDoc) ||
+    Boolean(activePdfModal) ||
+    uploadOpen ||
+    activeTab !== 'library';
+
+  useEffect(() => {
+    setAndroidBackInterceptEnabled(canHandleBack);
+  }, [canHandleBack]);
+
+  useEffect(() => {
+    const w = window as unknown as { __oddhayHandleBack?: () => boolean };
+    w.__oddhayHandleBack = () => {
+      if (pendingDeleteDoc) {
+        triggerHaptic('tick');
+        setPendingDeleteDoc(null);
+        return true;
+      }
+      if (inAppViewerDoc) {
+        triggerHaptic('tick');
+        setInAppViewerDoc(null);
+        return true;
+      }
+      if (activePdfModal) {
+        triggerHaptic('tick');
+        setActivePdfModal(null);
+        return true;
+      }
+      if (uploadOpen) {
+        triggerHaptic('tick');
+        setUploadOpen(false);
+        return true;
+      }
+      if (activeTab !== 'library') {
+        triggerHaptic('tick');
+        setActiveTab('library');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete w.__oddhayHandleBack;
+    };
+  }, [pendingDeleteDoc, inAppViewerDoc, activePdfModal, uploadOpen, activeTab]);
 
   const currentSubjectObj =
     selectedSubject !== 'overview' ? getSubjectById(selectedSubject) : null;
@@ -562,70 +665,74 @@ export const App: React.FC = () => {
           <div style={{ display: 'flex', justifyContent: 'center', padding: '72px 0' }}>
             <LoadingIndicator size={54} label="তোমার পিডিএফ লাইব্রেরি লোড হচ্ছে..." />
           </div>
-        ) : activeTab === 'library' ? (
-          selectedSubject === 'overview' ? (
-            <SubjectOverviewGrid
-              docs={docs}
-              chaptersBySubject={chaptersBySubject}
-              onSelectSubject={setSelectedSubject}
-              onQuickUpload={openUploadFor}
-            />
-          ) : currentSubjectObj ? (
-            <ChapterAccordionList
-              key={currentSubjectObj.id}
-              subject={currentSubjectObj}
-              chapters={chaptersBySubject[currentSubjectObj.id] || currentSubjectObj.chapters}
-              docs={currentSubjectDocs}
-              onUploadToChapter={openUploadFor}
-              onSelectPdf={setActivePdfModal}
-              onQuickOpenDrive={handleQuickOpenDrive}
-              onToggleStar={handleToggleStar}
-              onRequestDelete={setPendingDeleteDoc}
-              onReorderChapterPdfs={handleReorderChapterPdfs}
-              onAddCustomChapter={handleAddCustomChapter}
-            />
-          ) : null
         ) : (
-          <Suspense
-            fallback={
-              <div style={{ display: 'flex', justifyContent: 'center', padding: '64px 0' }}>
-                <LoadingIndicator size={44} />
-              </div>
-            }
-          >
-            {activeTab === 'search' ? (
-              <GlobalSearchView
-                docs={docs}
-                chaptersBySubject={chaptersBySubject}
-                onSelectPdf={setActivePdfModal}
-                onQuickOpenDrive={handleQuickOpenDrive}
-                onToggleStar={handleToggleStar}
-                onRequestDelete={setPendingDeleteDoc}
-              />
-            ) : activeTab === 'saved' ? (
-              <SavedAndRecentView
-                docs={docs}
-                chaptersBySubject={chaptersBySubject}
-                onSelectPdf={setActivePdfModal}
-                onQuickOpenDrive={handleQuickOpenDrive}
-                onToggleStar={handleToggleStar}
-                onRequestDelete={setPendingDeleteDoc}
-              />
+          <div key={currentViewKey} className="view-stage">
+            {activeTab === 'library' ? (
+              selectedSubject === 'overview' ? (
+                <SubjectOverviewGrid
+                  docs={docs}
+                  chaptersBySubject={chaptersBySubject}
+                  onSelectSubject={setSelectedSubject}
+                  onQuickUpload={openUploadFor}
+                />
+              ) : currentSubjectObj ? (
+                <ChapterAccordionList
+                  key={currentSubjectObj.id}
+                  subject={currentSubjectObj}
+                  chapters={chaptersBySubject[currentSubjectObj.id] || currentSubjectObj.chapters}
+                  docs={currentSubjectDocs}
+                  onUploadToChapter={openUploadFor}
+                  onSelectPdf={setActivePdfModal}
+                  onQuickOpenDrive={handleQuickOpenCardLink}
+                  onToggleStar={handleToggleStar}
+                  onRequestDelete={setPendingDeleteDoc}
+                  onReorderChapterPdfs={handleReorderChapterPdfs}
+                  onAddCustomChapter={handleAddCustomChapter}
+                />
+              ) : null
             ) : (
-              <SettingsView
-                stats={storageStats}
-                canInstallPwa={showInstallUi}
-                onInstallPwa={handleInstallPwa}
-                onClearAllData={handleClearAllData}
-                onAfterRestore={refreshData}
-                onNotify={notify}
-              />
+              <Suspense
+                fallback={
+                  <div style={{ display: 'flex', justifyContent: 'center', padding: '64px 0' }}>
+                    <LoadingIndicator size={44} />
+                  </div>
+                }
+              >
+                {activeTab === 'search' ? (
+                  <GlobalSearchView
+                    docs={docs}
+                    chaptersBySubject={chaptersBySubject}
+                    onSelectPdf={setActivePdfModal}
+                    onQuickOpenDrive={handleQuickOpenCardLink}
+                    onToggleStar={handleToggleStar}
+                    onRequestDelete={setPendingDeleteDoc}
+                  />
+                ) : activeTab === 'saved' ? (
+                  <SavedAndRecentView
+                    docs={docs}
+                    chaptersBySubject={chaptersBySubject}
+                    onSelectPdf={setActivePdfModal}
+                    onQuickOpenDrive={handleQuickOpenCardLink}
+                    onToggleStar={handleToggleStar}
+                    onRequestDelete={setPendingDeleteDoc}
+                  />
+                ) : (
+                  <SettingsView
+                    stats={storageStats}
+                    canInstallPwa={showInstallUi}
+                    onInstallPwa={handleInstallPwa}
+                    onClearAllData={handleClearAllData}
+                    onAfterRestore={refreshData}
+                    onNotify={notify}
+                  />
+                )}
+              </Suspense>
             )}
-          </Suspense>
+          </div>
         )}
       </main>
 
-      {activeTab !== 'settings' ? (
+      {prefs.showFloatingAddButton && activeTab !== 'settings' ? (
         <button
           type="button"
           className="m3e-fab"
@@ -658,7 +765,7 @@ export const App: React.FC = () => {
             doc={activePdfModal}
             chaptersBySubject={chaptersBySubject}
             onClose={handleCloseActionModal}
-            onOpenInGoogleDrive={handleQuickOpenDrive}
+            onOpenInGoogleDrive={handleOpenInGoogleDriveDirect}
             onOpenInOtherApp={handleOpenInOtherApp}
             onOpenDriveLink={handleOpenDriveLink}
             onOpenInApp={handleOpenInApp}
@@ -675,7 +782,7 @@ export const App: React.FC = () => {
           <InAppPdfViewer
             doc={inAppViewerDoc}
             onClose={handleCloseInAppViewer}
-            onOpenExternal={handleQuickOpenDrive}
+            onOpenExternal={handleOpenInGoogleDriveDirect}
             onDownload={handleDownload}
           />
         ) : null}

@@ -76,6 +76,75 @@ export function solveSpringAnalytical(
 }
 
 /**
+ * Zero-React-render imperative DOM spring driver (60/120fps).
+ * Mutates DOM transforms directly in rAF using the analytical spring solver.
+ */
+export function animateSpring(options: {
+  from: number;
+  to: number;
+  velocity?: number;
+  spec?: SpringSpec;
+  precision?: number;
+  onUpdate: (value: number) => void;
+  onComplete?: () => void;
+}): () => void {
+  const {
+    from,
+    to,
+    velocity: initialVelocity = 0,
+    spec = M3E_SPRINGS.defaultSpatial,
+    precision = 0.5,
+    onUpdate,
+    onComplete
+  } = options;
+
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (prefersReduced || (Math.abs(from - to) < precision && Math.abs(initialVelocity) < precision)) {
+    onUpdate(to);
+    onComplete?.();
+    return () => {};
+  }
+
+  let cancelled = false;
+  let rafId = 0;
+  const startTime = performance.now();
+  const initialDisp = from - to;
+
+  const tick = (now: number) => {
+    if (cancelled) return;
+    const elapsed = (now - startTime) / 1000;
+    const { displacement, velocity } = solveSpringAnalytical(
+      initialDisp,
+      initialVelocity,
+      spec,
+      elapsed
+    );
+
+    if (
+      (Math.abs(displacement) < precision && Math.abs(velocity) < precision * 10) ||
+      elapsed > 1.8
+    ) {
+      onUpdate(to);
+      onComplete?.();
+      return;
+    }
+
+    onUpdate(to + displacement);
+    rafId = requestAnimationFrame(tick);
+  };
+
+  rafId = requestAnimationFrame(tick);
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(rafId);
+  };
+}
+
+/**
  * Interruptible React hook with velocity retargeting using the analytical spring solver.
  */
 export function useSpringValue(

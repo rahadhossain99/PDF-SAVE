@@ -4,6 +4,7 @@ import { getPdfBlob } from '../../db/indexedDb';
 import { LoadingIndicator } from '../m3e/LoadingIndicator';
 import { SpringButton } from '../m3e/SpringButton';
 import { IconClose, IconDownload, IconGoogleDrive, IconOpenExternal } from '../icons/Icons';
+import { triggerHaptic } from '../../physics/haptics';
 
 interface InAppPdfViewerProps {
   doc: PdfDocumentMeta | null;
@@ -90,7 +91,10 @@ export const InAppPdfViewer: React.FC<InAppPdfViewerProps> = ({
             type="button"
             className="icon-btn ghost"
             aria-label="রিডার বন্ধ করুন"
-            onClick={onClose}
+            onClick={() => {
+              triggerHaptic('tick');
+              onClose();
+            }}
           >
             <IconClose size={21} />
           </button>
@@ -117,10 +121,13 @@ export const InAppPdfViewer: React.FC<InAppPdfViewerProps> = ({
           <button
             type="button"
             className="icon-btn"
-            style={{ width: 38, height: 38 }}
+            style={{ width: 40, height: 40 }}
             title="ডাউনলোড"
             aria-label="ডাউনলোড"
-            onClick={() => onDownload(doc)}
+            onClick={() => {
+              triggerHaptic('confirm');
+              onDownload(doc);
+            }}
           >
             <IconDownload size={18} />
           </button>

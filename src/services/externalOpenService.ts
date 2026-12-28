@@ -6,10 +6,13 @@ import {
   openPdfInAppReaderNatively,
   openPdfInGoogleDriveNatively,
   openPdfNativelyInAndroid,
-  openUrlNativelyInAndroid
+  openUrlNativelyInAndroid,
+  savePdfToAndroidDownloads
 } from './nativeBridge';
 
 export type ExternalOpenMode = 'drive-direct' | 'other-app' | 'drive-link';
+
+export type AttachedLinkKind = 'youtube' | 'drive' | 'web' | null;
 
 export interface ExternalOpenOutcome {
   ok: boolean;
@@ -26,6 +29,41 @@ export function normalizeGoogleDriveUrl(raw: string): string {
   return trimmed;
 }
 
+/**
+ * Automatically detects whether an attached URL points to YouTube, Google Drive, or another web link.
+ * Works seamlessly on both newly saved links and legacy driveUrl entries / JSON backups.
+ */
+export function detectAttachedLinkKind(rawUrl?: string | null): AttachedLinkKind {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+  try {
+    const normalized = normalizeGoogleDriveUrl(trimmed);
+    const host = new URL(normalized).hostname.toLowerCase().replace(/^www\./, '');
+    if (
+      host === 'youtu.be' ||
+      host === 'youtube.com' ||
+      host.endsWith('.youtube.com') ||
+      host === 'youtube-nocookie.com' ||
+      host.endsWith('.youtube-nocookie.com')
+    ) {
+      return 'youtube';
+    }
+    if (
+      host === 'drive.google.com' ||
+      host === 'docs.google.com' ||
+      host.endsWith('.drive.google.com')
+    ) {
+      return 'drive';
+    }
+    return 'web';
+  } catch {
+    const lower = trimmed.toLowerCase();
+    if (lower.includes('youtube.com') || lower.includes('youtu.be')) return 'youtube';
+    if (lower.includes('drive.google.com') || lower.includes('docs.google.com')) return 'drive';
+    return 'web';
+  }
+}
+
 export async function openPdfInNativeAppReader(doc: PdfDocumentMeta): Promise<boolean> {
   if (!isRunningInAndroidApk()) return false;
   return openPdfInAppReaderNatively(doc.id, doc.title || doc.fileName, () => getPdfBlob(doc.id));
@@ -37,18 +75,26 @@ export async function openPdfInGoogleDriveOrExternalApp(
 ): Promise<ExternalOpenOutcome> {
   if (mode === 'drive-link' && doc.driveUrl.trim()) {
     const url = normalizeGoogleDriveUrl(doc.driveUrl);
+    const linkKind = detectAttachedLinkKind(doc.driveUrl);
+    const openMsg =
+      linkKind === 'youtube'
+        ? 'YouTube-এ ওপেন করা হয়েছে।'
+        : linkKind === 'drive'
+          ? 'Google Drive-এ ওপেন করা হয়েছে।'
+          : 'সংযুক্ত লিংক ওপেন করা হয়েছে।';
+
     if (isRunningInAndroidApk() && openUrlNativelyInAndroid(url)) {
       return {
         ok: true,
         method: 'drive-url',
-        messageBn: 'গুগল ড্রাইভ অ্যাপে ওপেন করা হয়েছে।'
+        messageBn: openMsg
       };
     }
     window.open(url, '_blank', 'noopener,noreferrer');
     return {
       ok: true,
       method: 'drive-url',
-      messageBn: 'গুগল ড্রাইভ লিংক ওপেন করা হয়েছে।'
+      messageBn: openMsg
     };
   }
 
@@ -85,7 +131,7 @@ export async function openPdfInGoogleDriveOrExternalApp(
       return {
         ok: true,
         method: 'drive-url',
-        messageBn: 'গুগল ড্রাইভ লিংকে পিডিএফ ওপেন করা হয়েছে।'
+        messageBn: 'সংযুক্ত লিংক ওপেন করা হয়েছে।'
       };
     }
     return {
@@ -173,16 +219,27 @@ export async function openPdfInNewTab(doc: PdfDocumentMeta): Promise<boolean> {
   return true;
 }
 
-export async function downloadPdfToDevice(doc: PdfDocumentMeta): Promise<boolean> {
+export async function downloadPdfToDevice(doc: PdfDocumentMeta): Promise<{ ok: boolean; savedFileName?: string }> {
+  const safeName = sanitizePdfFileName(doc.title || doc.fileName);
+
+  // Inside Android APK: save directly into public Downloads folder via MediaStore
+  if (isRunningInAndroidApk()) {
+    const savedName = await savePdfToAndroidDownloads(doc.id, safeName, () => getPdfBlob(doc.id));
+    if (savedName) {
+      return { ok: true, savedFileName: savedName };
+    }
+    return { ok: false };
+  }
+
   const blob = await getPdfBlob(doc.id);
-  if (!blob) return false;
+  if (!blob) return { ok: false };
   const blobUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = blobUrl;
-  a.download = sanitizePdfFileName(doc.title || doc.fileName);
+  a.download = safeName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
-  return true;
+  return { ok: true, savedFileName: safeName };
 }

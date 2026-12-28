@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -54,9 +55,10 @@ class PdfNativeBridge(private val activity: Activity) {
      */
     private fun prepareExternalCopy(id: String, source: File, displayFileName: String): File {
         val idKey = safeId(id)
+        val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
         try {
             openCacheDir.listFiles()?.forEach { child ->
-                if (child.name != idKey) {
+                if (child.name != idKey && child.lastModified() < cutoff) {
                     child.deleteRecursively()
                 }
             }
@@ -239,7 +241,6 @@ class PdfNativeBridge(private val activity: Activity) {
                     setDataAndType(uri, "application/pdf")
                     setPackage("com.google.android.apps.docs")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 try {
                     activity.startActivity(driveIntent)
@@ -281,7 +282,6 @@ class PdfNativeBridge(private val activity: Activity) {
             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/pdf")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
             runOnActiveUiThread {
@@ -298,6 +298,61 @@ class PdfNativeBridge(private val activity: Activity) {
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /**
+     * Saves a stored vault PDF directly into Android's public Downloads folder via MediaStore.
+     */
+    @JavascriptInterface
+    fun savePdfToDownloads(id: String, displayFileName: String): String {
+        val source = vaultFileFor(id)
+        if (!source.exists() || source.length() <= 16L) return ""
+        val fileName = safeFileName(displayFileName, ".pdf")
+
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = activity.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return ""
+                try {
+                    val outStream = resolver.openOutputStream(uri)
+                    if (outStream == null) {
+                        resolver.delete(uri, null, null)
+                        return ""
+                    }
+                    outStream.use { out ->
+                        FileInputStream(source).use { inp -> inp.copyTo(out) }
+                    }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                    fileName
+                } catch (_: Exception) {
+                    try {
+                        resolver.delete(uri, null, null)
+                    } catch (_: Exception) {
+                    }
+                    ""
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                val outFile = File(downloadsDir, fileName)
+                FileInputStream(source).use { inp ->
+                    FileOutputStream(outFile).use { out -> inp.copyTo(out) }
+                }
+                outFile.name
+            }
+        } catch (_: Exception) {
+            ""
         }
     }
 
@@ -333,9 +388,7 @@ class PdfNativeBridge(private val activity: Activity) {
             val parsed = Uri.parse(url)
             val scheme = parsed.scheme?.lowercase()
             if (scheme != "http" && scheme != "https" && scheme != "mailto") return false
-            val intent = Intent(Intent.ACTION_VIEW, parsed).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val intent = Intent(Intent.ACTION_VIEW, parsed)
             runOnActiveUiThread {
                 activity.startActivity(intent)
             }
@@ -346,8 +399,47 @@ class PdfNativeBridge(private val activity: Activity) {
     }
 
     @JavascriptInterface
+    fun performHaptic(kind: String) {
+        runOnActiveUiThread {
+            val constant = when (kind) {
+                "tick" -> HapticFeedbackConstants.CLOCK_TICK
+                "toggle" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    HapticFeedbackConstants.TOGGLE_ON
+                } else {
+                    HapticFeedbackConstants.CLOCK_TICK
+                }
+                "confirm" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    HapticFeedbackConstants.CONFIRM
+                } else {
+                    HapticFeedbackConstants.VIRTUAL_KEY
+                }
+                "reject" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    HapticFeedbackConstants.REJECT
+                } else {
+                    HapticFeedbackConstants.LONG_PRESS
+                }
+                "sheet-open" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    HapticFeedbackConstants.GESTURE_START
+                } else {
+                    HapticFeedbackConstants.CLOCK_TICK
+                }
+                "long-press" -> HapticFeedbackConstants.LONG_PRESS
+                else -> HapticFeedbackConstants.KEYBOARD_TAP
+            }
+            activity.window.decorView.performHapticFeedback(constant)
+        }
+    }
+
+    @JavascriptInterface
+    fun setBackInterceptEnabled(enabled: Boolean) {
+        if (activity is MainActivity) {
+            activity.setBackInterceptEnabled(enabled)
+        }
+    }
+
+    @JavascriptInterface
     fun setStatusBarTheme(isDark: Boolean) {
-        setStatusBarThemeWithSurface(isDark, if (isDark) "#0D1415" else "#F1FAFB")
+        setStatusBarThemeWithSurface(isDark, if (isDark) "#0D1516" else "#F1FAFB")
     }
 
     @JavascriptInterface

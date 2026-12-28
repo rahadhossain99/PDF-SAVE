@@ -19,6 +19,31 @@
       user-select: none;
       -webkit-user-select: none;
     }
+    html.dark-mode, html.dark-mode body {
+      background: #0d1516;
+    }
+    html.dark-mode .page-footer-num {
+      color: #9cb2b6;
+    }
+    html.dark-mode .pdf-page {
+      background: #192426;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+    }
+    html.dark-mode .page-placeholder {
+      color: #8ea5a9;
+    }
+    html.dark-mode #fast-scroll-thumb {
+      background: #1e2c2f;
+      color: #7cd7e2;
+      border-color: rgba(124, 215, 226, 0.24);
+    }
+    html.dark-mode #fast-scroll-thumb.dragging {
+      background: #7cd7e2;
+      color: #00363b;
+    }
+    html.dark-mode #status {
+      color: #b7c8cb;
+    }
     #pages {
       display: flex;
       flex-direction: column;
@@ -157,6 +182,18 @@
 
   <script>
     (function () {
+      if (window.location.search.indexOf('dark=1') !== -1) {
+        document.documentElement.classList.add('dark-mode');
+      }
+
+      function readerHaptic(kind) {
+        try {
+          if (window.PdfReaderNative && typeof window.PdfReaderNative.performHaptic === 'function') {
+            window.PdfReaderNative.performHaptic(kind);
+          }
+        } catch (_) {}
+      }
+
       const BN = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
       function toBn(n) {
         return String(n).replace(/\d/g, function (d) { return BN[Number(d)]; });
@@ -178,6 +215,7 @@
       let isDraggingThumb = false;
       let idleTimer = null;
       let evictTimer = null;
+      let scrubLoadTimer = null;
 
       function computeTargetWidth() {
         return Math.max(280, Math.min(window.innerWidth - 16, 1080));
@@ -215,6 +253,17 @@
         img.decoding = 'async';
         img.alt = 'পৃষ্ঠা ' + toBn(pageNum);
         img.onload = function () {
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            const meta = pageMetas[pageNum - 1];
+            const prevAspect = (meta.h || 1414) / Math.max(1, meta.w || 1000);
+            const trueAspect = img.naturalHeight / img.naturalWidth;
+            if (Math.abs(trueAspect - prevAspect) / prevAspect > 0.015) {
+              meta.w = img.naturalWidth;
+              meta.h = img.naturalHeight;
+              slot.style.height = Math.round(slot.clientWidth * trueAspect) + 'px';
+              refreshMaxScroll();
+            }
+          }
           img.classList.add('loaded');
           const ph = slot.querySelector('.page-placeholder');
           if (ph) ph.style.display = 'none';
@@ -273,8 +322,12 @@
         bubbleEl.style.transform = 'translate3d(0, ' + (topPx + 6) + 'px, 0)';
       }
 
+      function isPinchedZoomed() {
+        return Boolean(window.visualViewport && window.visualViewport.scale > 1.05);
+      }
+
       function syncThumbToScroll() {
-        if (totalPages < 2 || cachedMaxScroll < 120) {
+        if (totalPages < 2 || cachedMaxScroll < 120 || isPinchedZoomed()) {
           thumbEl.style.display = 'none';
           return;
         }
@@ -301,12 +354,21 @@
         const progress = (clampedTop - bounds.minTop) / Math.max(1, bounds.maxTop - bounds.minTop);
         window.scrollTo(0, progress * cachedMaxScroll);
         positionThumb(clampedTop);
-        currentPageNum = detectCurrentPage();
+        const nextPage = detectCurrentPage();
+        if (nextPage !== currentPageNum) {
+          currentPageNum = nextPage;
+          readerHaptic('tick');
+        }
         bubbleEl.textContent = toBn(currentPageNum) + ' / ' + toBn(totalPages);
+        if (scrubLoadTimer) clearTimeout(scrubLoadTimer);
+        scrubLoadTimer = setTimeout(function () {
+          mountNativeImage(currentPageNum);
+        }, 110);
       }
 
       function startThumbDrag(clientY) {
         isDraggingThumb = true;
+        readerHaptic('tap');
         thumbEl.classList.add('dragging');
         thumbEl.classList.remove('idle');
         bubbleEl.classList.add('visible');
@@ -317,10 +379,19 @@
       function endThumbDrag() {
         if (!isDraggingThumb) return;
         isDraggingThumb = false;
+        readerHaptic('tick');
+        if (scrubLoadTimer) {
+          clearTimeout(scrubLoadTimer);
+          scrubLoadTimer = null;
+        }
         thumbEl.classList.remove('dragging');
         bubbleEl.classList.remove('visible');
         wakeThumb();
         updateVisibleWindow();
+      }
+
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncThumbToScroll, { passive: true });
       }
 
       thumbEl.addEventListener('pointerdown', function (e) {

@@ -43,6 +43,29 @@ class MainActivity : ComponentActivity() {
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val current = webView
+            if (current != null) {
+                current.evaluateJavascript(
+                    "typeof window.__oddhayHandleBack === 'function' && window.__oddhayHandleBack()"
+                ) { result ->
+                    if (result != "true") {
+                        if (current.canGoBack()) {
+                            current.goBack()
+                        } else {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                        }
+                    }
+                }
+            } else {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        }
+    }
+
     private val filePickerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -74,6 +97,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         // Restore last saved theme immediately so cold start has zero light/dark flash.
         val prefs = getSharedPreferences(PREFS_THEME, Context.MODE_PRIVATE)
@@ -92,9 +118,11 @@ class MainActivity : ComponentActivity() {
 
         setContentView(rootContainer)
 
-        // Apply system bar padding ONLY here; web app disables duplicate safe-area-inset inside APK.
+        // Apply system bar + IME (keyboard) padding ONLY here; web app disables duplicate safe-area-inset inside APK.
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
@@ -103,22 +131,16 @@ class MainActivity : ComponentActivity() {
         webView = wv
         rootContainer.addView(wv)
 
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    val current = webView
-                    if (current != null && current.canGoBack()) {
-                        current.goBack()
-                    } else {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    }
-                }
-            }
-        )
+        onBackPressedDispatcher.addCallback(this, backCallback)
 
         wv.loadUrl(APP_URL)
+    }
+
+    fun setBackInterceptEnabled(enabled: Boolean) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            backCallback.isEnabled = enabled
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -134,6 +156,8 @@ class MainActivity : ComponentActivity() {
             )
             setBackgroundColor(initialSurface)
             overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
 
             settings.apply {
                 javaScriptEnabled = true
@@ -144,6 +168,7 @@ class MainActivity : ComponentActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 useWideViewPort = true
                 loadWithOverviewMode = true
+                textZoom = 100
             }
 
             addJavascriptInterface(PdfNativeBridge(this@MainActivity), "AndroidPdfBridge")
@@ -183,6 +208,8 @@ class MainActivity : ComponentActivity() {
                     if (isFinishing || isDestroyed) return true
                     val current = webView
                     if (current === view) {
+                        filePathCallback?.onReceiveValue(null)
+                        filePathCallback = null
                         detachAndDestroyWebView(current)
                         webView = null
                         val prefs = getSharedPreferences(PREFS_THEME, Context.MODE_PRIVATE)

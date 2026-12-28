@@ -67,15 +67,15 @@ jobs:
 
       - name: Prepare Release APK Filename
         run: |
-          cp app/build/outputs/apk/release/app-release.apk Oddhay-HSC-PDF-v1.8.2.apk
-          ls -lh Oddhay-HSC-PDF-v1.8.2.apk
+          cp app/build/outputs/apk/release/app-release.apk Oddhay-HSC-PDF-v1.8.3.apk
+          ls -lh Oddhay-HSC-PDF-v1.8.3.apk
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.8.2
-          name: "অধ্যায় (Oddhay) HSC PDF v1.8.2"
-          body: "M3 Expressive HSC Science PDF Vault v1.8.2 — নিচ থেকে স্লাইড-আপ ডিলিট কনফার্ম শিট, ডিভাইসে ডাউনলোড অপশন এবং নিখুঁত স্মুথ গ্রিপ ড্র্যাগ-টু-রিঅর্ডার।"
+          tag_name: v1.8.3
+          name: "অধ্যায় (Oddhay) HSC PDF v1.8.3"
+          body: "M3 Expressive HSC Science PDF Vault v1.8.3 — স্মার্ট লিংক (YouTube/Drive/Web অটো-ডিটেকশন), সেটিংস থেকে শেভরন ও ভাসমান বাটন কন্ট্রোল, ১২০fps ফিজিক্স স্প্রিং, নেটিভ Android হ্যাপটিক ব্রিজ, স্মার্ট ব্যাক নেভিগেশন ও সরাসরি Downloads সেভ।"
           make_latest: "true"
           fail_on_unmatched_files: true
-          files: Oddhay-HSC-PDF-v1.8.2.apk
+          files: Oddhay-HSC-PDF-v1.8.3.apk

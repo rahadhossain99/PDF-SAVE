@@ -112,12 +112,7 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = React.memo(({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div>
-        <h1 className="type-headline">সব পিডিএফ খুঁজুন</h1>
-        <p className="type-caption" style={{ marginTop: 2 }}>
-          বিষয়, অধ্যায়, ট্যাগ বা শিরোনামের যেকোনো শব্দ দিয়ে দ্রুত খুঁজুন
-        </p>
-      </div>
+      <h1 className="type-headline">সব পিডিএফ খুঁজুন</h1>
 
       {/* Expressive Search Pill */}
       <div className="search-pill-box">
@@ -136,9 +131,10 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = React.memo(({
           <button
             type="button"
             className="icon-btn ghost"
-            style={{ width: 34, height: 34 }}
+            style={{ width: 38, height: 38 }}
             aria-label="মুছুন"
             onClick={() => {
+              triggerHaptic('tick');
               setQuery('');
               setVisibleLimit(PAGE_SIZE);
             }}

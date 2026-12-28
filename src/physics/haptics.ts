@@ -11,7 +11,7 @@ export type HapticPattern =
   | 'long-press';
 
 let hapticsActive = true;
-let lastLightHapticAt = 0;
+let lastHapticAt = 0;
 
 export function setHapticsEnabled(enabled: boolean): void {
   hapticsActive = enabled;
@@ -19,14 +19,27 @@ export function setHapticsEnabled(enabled: boolean): void {
 
 export function triggerHaptic(pattern: HapticPattern): void {
   if (!hapticsActive) return;
-  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
 
-  // Coalesce rapid tick/tap Binder IPC calls on Android
-  if (pattern === 'tick' || pattern === 'tap') {
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (now - lastLightHapticAt < 25) return;
-    lastLightHapticAt = now;
+  // Global coalescing window prevents accidental double haptics when a button opens a sheet or confirms
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (pattern !== 'reject' && now - lastHapticAt < 34) return;
+  lastHapticAt = now;
+
+  // Prefer native Android LRA HapticFeedbackConstants inside APK WebView
+  if (
+    typeof window !== 'undefined' &&
+    window.AndroidPdfBridge &&
+    typeof window.AndroidPdfBridge.performHaptic === 'function'
+  ) {
+    try {
+      window.AndroidPdfBridge.performHaptic(pattern);
+      return;
+    } catch {
+      // Fallback to Web Vibration API
+    }
   }
+
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
 
   try {
     switch (pattern) {

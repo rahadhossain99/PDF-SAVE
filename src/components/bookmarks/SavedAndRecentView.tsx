@@ -71,18 +71,13 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = React.memo(
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div>
-        <h1 className="type-headline">সংরক্ষিত ও সাম্প্রতিক</h1>
-        <p className="type-caption" style={{ marginTop: 2 }}>
-          স্টার করা গুরুত্বপূর্ণ নোট, সম্প্রতি খোলা ও অপঠিত পিডিএফ
-        </p>
-      </div>
+      <h1 className="type-headline">সংরক্ষিত ও সাম্প্রতিক</h1>
 
       {/* Connected Filter Chips */}
       <div className="chip-wrap">
         <button
           type="button"
-          className={`filter-chip ${mode === 'starred' ? 'active' : ''}`}
+          className={`filter-chip tnum ${mode === 'starred' ? 'active' : ''}`}
           onClick={() => {
             triggerHaptic('tick');
             setMode('starred');
@@ -93,7 +88,7 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = React.memo(
         </button>
         <button
           type="button"
-          className={`filter-chip ${mode === 'recent' ? 'active' : ''}`}
+          className={`filter-chip tnum ${mode === 'recent' ? 'active' : ''}`}
           onClick={() => {
             triggerHaptic('tick');
             setMode('recent');
@@ -104,7 +99,7 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = React.memo(
         </button>
         <button
           type="button"
-          className={`filter-chip ${mode === 'unread' ? 'active' : ''}`}
+          className={`filter-chip tnum ${mode === 'unread' ? 'active' : ''}`}
           onClick={() => {
             triggerHaptic('tick');
             setMode('unread');

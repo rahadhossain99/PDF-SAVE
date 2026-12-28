@@ -60,15 +60,36 @@
   --md-font-bengali: 'Noto Sans Bengali', 'Plus Jakarta Sans', system-ui, sans-serif;
   --md-font-display: 'Anek Bangla', 'Noto Sans Bengali', 'Plus Jakarta Sans', system-ui, sans-serif;
 
-  /* Motion Curves (Effects critically damped, Spatial expressive) */
+  /* Motion Curves (Effects critically damped, Spatial true M3E analytical springs) */
   --md-ease-effects: cubic-bezier(0.2, 0, 0, 1);
   --md-ease-spatial: cubic-bezier(0.34, 1.42, 0.64, 1);
   --md-ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-ease-press: cubic-bezier(0.2, 0, 0, 1);
+  --md-dur-press: 95ms;
+  --md-dur-fast-spatial: 350ms;
+  --md-dur-spatial: 420ms;
+  --md-spring-fast-spatial: linear(
+    0, 0.367 7%, 0.778 15%, 1.031 23%, 1.111 30%, 1.084 38%,
+    1.025 46%, 0.99 55%, 0.988 64%, 0.997 75%, 1.001 87%, 1
+  );
+  --md-spring-spatial: linear(
+    0, 0.246 8%, 0.579 17%, 0.849 26%, 0.997 36%, 1.043 46%,
+    1.033 57%, 1.012 69%, 1.001 83%, 1
+  );
 
   /* Layout & Safe Areas */
   --md-max-width: 1020px;
   --md-safe-top: env(safe-area-inset-top, 0px);
   --md-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@supports not (animation-timing-function: linear(0, 1)) {
+  :root {
+    --md-spring-fast-spatial: cubic-bezier(0.34, 1.38, 0.64, 1);
+    --md-spring-spatial: cubic-bezier(0.22, 1.18, 0.36, 1);
+    --md-dur-fast-spatial: 240ms;
+    --md-dur-spatial: 300ms;
+  }
 }
 
 html.in-android-apk {
@@ -94,6 +115,16 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 button,
@@ -113,6 +144,8 @@ button {
 }
 
 button:focus-visible,
+[role='button']:focus-visible,
+[role='tab']:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
@@ -125,13 +158,13 @@ a:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* M3E Typography Helpers (Bengali-safe line heights) */
+/* M3E Typography Helpers (Bengali conjunct-safe: normal letter-spacing & generous line-height) */
 .type-display {
   font-family: var(--md-font-display);
-  font-size: clamp(1.55rem, 4vw, 2.05rem);
+  font-size: clamp(1.5rem, 4vw, 2rem);
   font-weight: 700;
-  line-height: 1.32;
-  letter-spacing: -0.015em;
+  line-height: 1.42;
+  letter-spacing: normal;
   margin: 0;
 }
 
@@ -139,7 +172,8 @@ a:focus-visible {
   font-family: var(--md-font-display);
   font-size: 1.3rem;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.44;
+  letter-spacing: normal;
   margin: 0;
 }
 
@@ -147,35 +181,39 @@ a:focus-visible {
   font-family: var(--md-font-display);
   font-size: 1.12rem;
   font-weight: 600;
-  line-height: 1.38;
+  line-height: 1.44;
+  letter-spacing: normal;
   margin: 0;
 }
 
 .type-title-md {
   font-size: 0.98rem;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.46;
+  letter-spacing: normal;
   margin: 0;
 }
 
 .type-body {
   font-size: 0.92rem;
   font-weight: 400;
-  line-height: 1.62;
+  line-height: 1.64;
+  letter-spacing: normal;
   margin: 0;
 }
 
 .type-label {
-  font-size: 0.8rem;
+  font-size: 0.81rem;
   font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: 0.01em;
+  line-height: 1.45;
+  letter-spacing: normal;
 }
 
 .type-caption {
-  font-size: 0.76rem;
+  font-size: 0.77rem;
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 1.48;
+  letter-spacing: normal;
   color: var(--md-on-surface-variant);
 }
 

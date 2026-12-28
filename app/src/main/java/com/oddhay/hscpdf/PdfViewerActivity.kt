@@ -11,11 +11,13 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -50,13 +52,14 @@ import kotlin.math.min
  * - Instant launch: opens only page 0 on startup (<5ms even for 600-page textbooks).
  * - Fast rendering: native C++ PdfRenderer (PDFium) with lock released before parallel JPEG compression,
  *   36MB LRU cache, and background pre-warming of pages 0–1.
- * - On-demand PDF.js text layer so normal scrolling has zero JS memory/GC overhead.
  */
 class PdfViewerActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PDF_PATH = "extra_pdf_path"
         const val EXTRA_PDF_TITLE = "extra_pdf_title"
+        private const val PREFS_THEME = "oddhay_theme_prefs"
+        private const val KEY_IS_DARK = "is_dark"
     }
 
     private var pdfFile: File? = null
@@ -76,9 +79,31 @@ class PdfViewerActivity : ComponentActivity() {
         override fun sizeOf(key: Int, value: ByteArray): Int = max(1, value.size / 1024)
     }
 
+    private fun performNativeHaptic(kind: String) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            val constant = when (kind) {
+                "tick" -> HapticFeedbackConstants.CLOCK_TICK
+                "confirm" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    HapticFeedbackConstants.CONFIRM
+                } else {
+                    HapticFeedbackConstants.VIRTUAL_KEY
+                }
+                "long-press" -> HapticFeedbackConstants.LONG_PRESS
+                else -> HapticFeedbackConstants.KEYBOARD_TAP
+            }
+            window.decorView.performHapticFeedback(constant)
+        }
+    }
+
     private inner class ReaderBridge {
         @JavascriptInterface
         fun getPdfMetaJson(): String = pageMetaJson
+
+        @JavascriptInterface
+        fun performHaptic(kind: String) {
+            performNativeHaptic(kind)
+        }
 
         @JavascriptInterface
         fun copyToClipboard(text: String): Boolean {
@@ -102,8 +127,23 @@ class PdfViewerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+
+        val themePrefs = getSharedPreferences(PREFS_THEME, Context.MODE_PRIVATE)
+        val isDark = themePrefs.getBoolean(KEY_IS_DARK, false)
+
+        val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+        insetsController.isAppearanceLightStatusBars = !isDark
+        insetsController.isAppearanceLightNavigationBars = !isDark
+
+        val canvasBgHex = if (isDark) "#0D1516" else "#E9EEF0"
+        val topBarBgHex = if (isDark) "#141E20" else "#FFFFFF"
+        val titleColorHex = if (isDark) "#DEE9EB" else "#132022"
+        val backPillBgHex = if (isDark) "#232F31" else "#EEF3F4"
+        val drivePillBgHex = if (isDark) "#004F56" else "#B7EEF5"
+        val drivePillTextHex = if (isDark) "#B7EEF5" else "#004F56"
 
         val path = intent.getStringExtra(EXTRA_PDF_PATH)
         pdfTitle = intent.getStringExtra(EXTRA_PDF_TITLE) ?: "পিডিএফ রিডার"
@@ -161,7 +201,7 @@ class PdfViewerActivity : ComponentActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#E9EEF0"))
+            setBackgroundColor(Color.parseColor(canvasBgHex))
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -174,7 +214,7 @@ class PdfViewerActivity : ComponentActivity() {
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#FFFFFF"))
+            setBackgroundColor(Color.parseColor(topBarBgHex))
             setPadding(dp(10), dp(9), dp(12), dp(9))
             elevation = dp(2).toFloat()
         }
@@ -182,16 +222,19 @@ class PdfViewerActivity : ComponentActivity() {
         val backBtn = TextView(this).apply {
             text = "ফিরুন"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setTextColor(Color.parseColor("#132022"))
-            background = pillDrawable("#EEF3F4", 999f)
+            setTextColor(Color.parseColor(titleColorHex))
+            background = pillDrawable(backPillBgHex, 999f)
             setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { finish() }
+            setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                finish()
+            }
         }
 
         val titleText = TextView(this).apply {
             text = pdfTitle
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(Color.parseColor("#132022"))
+            setTextColor(Color.parseColor(titleColorHex))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(10), 0, dp(10), 0)
@@ -201,10 +244,13 @@ class PdfViewerActivity : ComponentActivity() {
         val driveBtn = TextView(this).apply {
             text = "Google Drive"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            setTextColor(Color.parseColor("#004F56"))
-            background = pillDrawable("#B7EEF5", 999f)
+            setTextColor(Color.parseColor(drivePillTextHex))
+            background = pillDrawable(drivePillBgHex, 999f)
             setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { openInGoogleDriveDirectly() }
+            setOnClickListener {
+                performNativeHaptic("confirm")
+                openInGoogleDriveDirectly()
+            }
         }
 
         topBar.addView(backBtn)
@@ -221,7 +267,7 @@ class PdfViewerActivity : ComponentActivity() {
                 0,
                 1f
             )
-            setBackgroundColor(Color.parseColor("#E9EEF0"))
+            setBackgroundColor(Color.parseColor(canvasBgHex))
             overScrollMode = View.OVER_SCROLL_ALWAYS
             isVerticalScrollBarEnabled = false
             isLongClickable = true
@@ -240,6 +286,7 @@ class PdfViewerActivity : ComponentActivity() {
             builtInZoomControls = true
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
+            textZoom = 100
         }
 
         wv.addJavascriptInterface(ReaderBridge(), "PdfReaderNative")
@@ -315,7 +362,12 @@ class PdfViewerActivity : ComponentActivity() {
         root.addView(wv)
         setContentView(root)
 
-        wv.loadUrl("https://appassets.androidplatform.net/assets/pdfjs/reader.html")
+        val readerUrl = if (isDark) {
+            "https://appassets.androidplatform.net/assets/pdfjs/reader.html?dark=1"
+        } else {
+            "https://appassets.androidplatform.net/assets/pdfjs/reader.html"
+        }
+        wv.loadUrl(readerUrl)
     }
 
     /**

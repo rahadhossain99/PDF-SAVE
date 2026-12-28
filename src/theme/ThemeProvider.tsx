@@ -21,6 +21,8 @@ const DEFAULT_PREFS: UserPreferences = {
   hapticsEnabled: true,
   acousticsEnabled: false,
   showEmptyChapters: true,
+  showChapterChevron: false,
+  showFloatingAddButton: false,
   defaultOpenMode: 'sheet'
 };
 

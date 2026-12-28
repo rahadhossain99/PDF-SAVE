@@ -11,9 +11,12 @@ export interface AndroidPdfBridgeApi {
   openPdfInAppReader?(id: string, title: string): boolean;
   openPdfInGoogleDrive?(id: string, displayFileName: string): boolean;
   openPdfNative(id: string, displayFileName: string): boolean;
+  savePdfToDownloads?(id: string, displayFileName: string): string;
   sharePdfNative(id: string, displayFileName: string): boolean;
   deletePdfNative(id: string): boolean;
   openExternalUrl(url: string): boolean;
+  performHaptic?(kind: string): void;
+  setBackInterceptEnabled?(enabled: boolean): void;
   beginBackupDownload?(): boolean;
   appendBackupDownloadChunk?(utf8Chunk: string): boolean;
   finishBackupDownload?(rawFileName: string): string;
@@ -186,5 +189,31 @@ export function openUrlNativelyInAndroid(url: string): boolean {
     return window.AndroidPdfBridge.openExternalUrl(url);
   } catch {
     return false;
+  }
+}
+
+export async function savePdfToAndroidDownloads(
+  id: string,
+  fileName: string,
+  fallbackBlobLoader: () => Promise<Blob | null>
+): Promise<string | null> {
+  if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return null;
+  if (typeof window.AndroidPdfBridge.savePdfToDownloads !== 'function') return null;
+  try {
+    const ready = await ensureNativePdfExists(id, fallbackBlobLoader);
+    if (!ready) return null;
+    const savedName = window.AndroidPdfBridge.savePdfToDownloads(id, fileName);
+    return savedName && savedName.length > 0 ? savedName : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAndroidBackInterceptEnabled(enabled: boolean): void {
+  if (!isRunningInAndroidApk() || !window.AndroidPdfBridge) return;
+  try {
+    window.AndroidPdfBridge.setBackInterceptEnabled?.(enabled);
+  } catch {
+    // Ignore bridge errors
   }
 }

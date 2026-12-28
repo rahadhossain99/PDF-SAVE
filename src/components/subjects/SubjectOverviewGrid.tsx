@@ -93,7 +93,7 @@ export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = React.mem
           margin: '0 4px 12px'
         }}
       >
-        <h2 className="type-title-lg">সকল বিষয় ({toBengaliDigits(HSC_SUBJECTS.length)})</h2>
+        <h2 className="type-title-lg tnum">সকল বিষয় ({toBengaliDigits(HSC_SUBJECTS.length)})</h2>
         <span className="type-caption">যেকোনো বিষয়ে ট্যাপ করুন</span>
       </div>
 
@@ -155,7 +155,11 @@ export const SubjectOverviewGrid: React.FC<SubjectOverviewGridProps> = React.mem
                     {toBengaliDigits(coveredChapters)}/{toBengaliDigits(chapters.length)} অধ্যায়
                   </span>
                 </div>
-                <WavyProgress value={ratio} height={8} accentColor={sub.accentHex} />
+                <WavyProgress
+                  value={ratio}
+                  height={8}
+                  accentColor={isDark ? sub.darkOnContainerHex : sub.accentHex}
+                />
               </div>
             </button>
           );
