@@ -13,19 +13,13 @@ import {
 import { formatFileSizeBn, formatRelativeDateBn, toBengaliDigits } from '../../utils/bengali';
 import { detectAttachedLinkKind } from '../../services/externalOpenService';
 import { triggerHaptic } from '../../physics/haptics';
-
-// Singleton coordinator so opening one swiped card automatically closes any other open card
-type SwipeCloseListener = (openedId: string | null) => void;
-const swipeListeners = new Set<SwipeCloseListener>();
-
-function notifySwipeOpened(id: string | null) {
-  swipeListeners.forEach((fn) => fn(id));
-}
+import { notifySwipeOpened, subscribeSwipeClose } from '../../utils/swipeCoordinator';
 
 const SWIPE_REVEAL_WIDTH = 96;
 const SWIPE_DEADZONE_PX = 20;
 const SWIPE_AXIS_RATIO = 1.6;
 const VERTICAL_LOCK_PX = 10;
+const DELETE_TAP_SLOP_PX = 22;
 
 interface PdfListItemProps {
   doc: PdfDocumentMeta;
@@ -62,6 +56,7 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
   const linkKind = detectAttachedLinkKind(doc.driveUrl);
   const showSeparateLinkBtn = linkKind === 'youtube' || linkKind === 'web';
 
+  const swipeKey = `pdf:${doc.id}`;
   const shellRef = useRef<HTMLDivElement | null>(null);
   const fgRef = useRef<HTMLDivElement | null>(null);
   const [swipeOpen, setSwipeOpen] = useState(false);
@@ -69,6 +64,19 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
   swipeOpenRef.current = swipeOpen;
 
   const suppressClickRef = useRef(false);
+  const deleteTapRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastHandledAt: number;
+  }>({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    lastHandledAt: 0
+  });
   const gestureRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -105,22 +113,42 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
   };
 
   const closeSwipe = () => {
+    gestureRef.current.active = false;
+    gestureRef.current.axis = 'idle';
     setSwipeOpen(false);
     applyTransform(0, false);
   };
 
-  // Close this card when another card opens or when vertical reorder starts
+  const fireDeleteAction = (fromPointerUp: boolean) => {
+    const now = performance.now();
+    if (now - deleteTapRef.current.lastHandledAt < 350) return;
+    deleteTapRef.current.lastHandledAt = now;
+    suppressClickRef.current = true;
+    triggerHaptic('tick');
+
+    if (fromPointerUp) {
+      window.setTimeout(() => {
+        closeSwipe();
+        onRequestDelete(doc);
+      }, 45);
+    } else {
+      closeSwipe();
+      onRequestDelete(doc);
+    }
+
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 280);
+  };
+
+  // Close this card when another card/chapter opens or when vertical reorder starts
   useEffect(() => {
-    const listener: SwipeCloseListener = (openedId) => {
-      if (openedId !== doc.id && swipeOpenRef.current) {
+    return subscribeSwipeClose((openedKey) => {
+      if (openedKey !== swipeKey && swipeOpenRef.current) {
         closeSwipe();
       }
-    };
-    swipeListeners.add(listener);
-    return () => {
-      swipeListeners.delete(listener);
-    };
-  }, [doc.id]);
+    });
+  }, [swipeKey]);
 
   useEffect(() => {
     if (isDragging && swipeOpenRef.current) {
@@ -188,7 +216,7 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
         if ((g.baseOffset === 0 && dx < 0) || (g.baseOffset < 0 && dx !== 0)) {
           g.axis = 'horizontal';
           suppressClickRef.current = true;
-          notifySwipeOpened(doc.id);
+          notifySwipeOpened(swipeKey);
           try {
             e.currentTarget.setPointerCapture(e.pointerId);
           } catch {
@@ -228,6 +256,14 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
     if (!g.active || g.pointerId !== e.pointerId) return;
     g.active = false;
 
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore pointer capture release errors
+    }
+
     if (g.axis !== 'horizontal') {
       g.axis = 'idle';
       return;
@@ -242,7 +278,7 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
       if (!swipeOpenRef.current) triggerHaptic('tick');
       setSwipeOpen(true);
       applyTransform(-SWIPE_REVEAL_WIDTH, false);
-      notifySwipeOpened(doc.id);
+      notifySwipeOpened(swipeKey);
     } else {
       if (swipeOpenRef.current) triggerHaptic('tick');
       setSwipeOpen(false);
@@ -258,9 +294,9 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
     <div
       ref={shellRef}
       data-pdf-id={doc.id}
-      className={`pdf-swipe-shell ${isDragging ? 'drag-row-active' : ''} ${
-        isSettled ? 'drag-row-settled' : ''
-      }`}
+      className={`pdf-swipe-shell ${swipeOpen ? 'swipe-open' : ''} ${
+        isDragging ? 'drag-row-active' : ''
+      } ${isSettled ? 'drag-row-settled' : ''}`}
       style={
         isDragging
           ? {
@@ -272,18 +308,37 @@ export const PdfListItem: React.FC<PdfListItemProps> = React.memo(({
           : undefined
       }
     >
-      {/* Revealed Red Delete Action Underneath */}
+      {/* Revealed Red Delete Action Underneath (elevated to top layer when open for instant 1st-tap hit) */}
       <div className="pdf-swipe-action-bg" aria-hidden={!swipeOpen}>
         <button
           type="button"
           className="pdf-swipe-delete-btn"
           tabIndex={swipeOpen ? 0 : -1}
           aria-label="পিডিএফ মুছুন"
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.stopPropagation();
+            deleteTapRef.current.active = true;
+            deleteTapRef.current.pointerId = e.pointerId;
+            deleteTapRef.current.startX = e.clientX;
+            deleteTapRef.current.startY = e.clientY;
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            const tap = deleteTapRef.current;
+            if (!tap.active || tap.pointerId !== e.pointerId) return;
+            tap.active = false;
+            const moved = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
+            if (moved <= DELETE_TAP_SLOP_PX) {
+              fireDeleteAction(true);
+            }
+          }}
+          onPointerCancel={() => {
+            deleteTapRef.current.active = false;
+          }}
           onClick={(e) => {
             e.stopPropagation();
-            triggerHaptic('tick');
-            closeSwipe();
-            onRequestDelete(doc);
+            fireDeleteAction(false);
           }}
         >
           <IconTrash size={19} />

@@ -4,6 +4,7 @@ import { PDF_TAG_META } from '../../data/subjects';
 import {
   IconChevronDown,
   IconPlus,
+  IconTrash,
   IconUploadPdf,
   SubjectIcon
 } from '../icons/Icons';
@@ -14,6 +15,13 @@ import { formatBengaliOrdinalChapter, toBengaliDigits } from '../../utils/bengal
 import { loadCollapsedChapters, saveCollapsedChapters } from '../../utils/scrollPersistence';
 import { triggerHaptic } from '../../physics/haptics';
 import { useTheme } from '../../theme/ThemeProvider';
+import { notifySwipeOpened, subscribeSwipeClose } from '../../utils/swipeCoordinator';
+
+const CHAPTER_SWIPE_WIDTH = 96;
+const CHAPTER_SWIPE_DEADZONE_PX = 20;
+const CHAPTER_SWIPE_AXIS_RATIO = 1.6;
+const CHAPTER_VERTICAL_LOCK_PX = 10;
+const CHAPTER_DELETE_TAP_SLOP_PX = 22;
 
 interface ChapterAccordionListProps {
   subject: SubjectDefinition;
@@ -25,9 +33,422 @@ interface ChapterAccordionListProps {
   onOpenAttachedLink: (doc: PdfDocumentMeta) => void;
   onToggleStar: (doc: PdfDocumentMeta) => void;
   onRequestDelete: (doc: PdfDocumentMeta) => void;
+  onRequestDeleteChapter: (
+    subjectId: SubjectDefinition['id'],
+    chapter: ChapterDefinition,
+    totalPdfCount: number
+  ) => void;
   onReorderChapterPdfs: (chapterId: string, orderedIds: string[]) => Promise<void>;
   onAddCustomChapter: (subjectId: SubjectDefinition['id'], titleBn: string) => Promise<void>;
 }
+
+interface ChapterHeaderRowProps {
+  subjectId: SubjectDefinition['id'];
+  chapter: ChapterDefinition;
+  visibleItemCount: number;
+  totalItemCount: number;
+  isExpanded: boolean;
+  showChevron: boolean;
+  canSwipeDelete: boolean;
+  onToggleCollapse: (chapterId: string) => void;
+  onUploadToChapter: (subjectId: SubjectDefinition['id'], chapterId: string) => void;
+  onRequestDeleteChapter: (
+    subjectId: SubjectDefinition['id'],
+    chapter: ChapterDefinition,
+    totalPdfCount: number
+  ) => void;
+}
+
+const ChapterHeaderRow: React.FC<ChapterHeaderRowProps> = React.memo(({
+  subjectId,
+  chapter,
+  visibleItemCount,
+  totalItemCount,
+  isExpanded,
+  showChevron,
+  canSwipeDelete,
+  onToggleCollapse,
+  onUploadToChapter,
+  onRequestDeleteChapter
+}) => {
+  const swipeKey = `chapter:${chapter.id}`;
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  const fgRef = useRef<HTMLDivElement | null>(null);
+  const [swipeOpen, setSwipeOpen] = useState(false);
+  const swipeOpenRef = useRef(false);
+  swipeOpenRef.current = swipeOpen;
+
+  const suppressClickRef = useRef(false);
+  const deleteTapRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    lastHandledAt: number;
+  }>({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    lastHandledAt: 0
+  });
+  const gestureRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseOffset: number;
+    currentOffset: number;
+    lastX: number;
+    lastTime: number;
+    velocityX: number;
+    axis: 'idle' | 'vertical' | 'horizontal';
+  }>({
+    active: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
+    baseOffset: 0,
+    currentOffset: 0,
+    lastX: 0,
+    lastTime: 0,
+    velocityX: 0,
+    axis: 'idle'
+  });
+
+  const applyTransform = (x: number, draggingNow: boolean) => {
+    const el = fgRef.current;
+    if (!el) return;
+    if (draggingNow) {
+      el.classList.add('swiping');
+    } else {
+      el.classList.remove('swiping');
+    }
+    el.style.transform = x === 0 ? '' : `translate3d(${x}px, 0, 0)`;
+  };
+
+  const closeSwipe = () => {
+    gestureRef.current.active = false;
+    gestureRef.current.axis = 'idle';
+    setSwipeOpen(false);
+    applyTransform(0, false);
+  };
+
+  const fireDeleteChapter = (fromPointerUp: boolean) => {
+    if (!canSwipeDelete) return;
+    const now = performance.now();
+    if (now - deleteTapRef.current.lastHandledAt < 350) return;
+    deleteTapRef.current.lastHandledAt = now;
+    suppressClickRef.current = true;
+    triggerHaptic('tick');
+
+    if (fromPointerUp) {
+      window.setTimeout(() => {
+        closeSwipe();
+        onRequestDeleteChapter(subjectId, chapter, totalItemCount);
+      }, 45);
+    } else {
+      closeSwipe();
+      onRequestDeleteChapter(subjectId, chapter, totalItemCount);
+    }
+
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 280);
+  };
+
+  useEffect(() => {
+    if (!canSwipeDelete && swipeOpenRef.current) {
+      closeSwipe();
+    }
+  }, [canSwipeDelete]);
+
+  useEffect(() => {
+    if (!canSwipeDelete) return;
+    return subscribeSwipeClose((openedKey) => {
+      if (openedKey !== swipeKey && swipeOpenRef.current) {
+        closeSwipe();
+      }
+    });
+  }, [canSwipeDelete, swipeKey]);
+
+  useEffect(() => {
+    if (!swipeOpen) return;
+    const onDocPointerDown = (e: PointerEvent) => {
+      const shell = shellRef.current;
+      if (shell && !shell.contains(e.target as Node)) {
+        closeSwipe();
+      }
+    };
+    document.addEventListener('pointerdown', onDocPointerDown, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', onDocPointerDown);
+    };
+  }, [swipeOpen]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canSwipeDelete) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('button')) return;
+
+    const base = swipeOpenRef.current ? -CHAPTER_SWIPE_WIDTH : 0;
+    gestureRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      baseOffset: base,
+      currentOffset: base,
+      lastX: e.clientX,
+      lastTime: performance.now(),
+      velocityX: 0,
+      axis: 'idle'
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!canSwipeDelete) return;
+    const g = gestureRef.current;
+    if (!g.active || g.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    if (g.axis === 'vertical') return;
+
+    if (g.axis === 'idle') {
+      if (absY >= CHAPTER_VERTICAL_LOCK_PX && absY * 1.1 >= absX) {
+        g.axis = 'vertical';
+        return;
+      }
+
+      if (absX >= CHAPTER_SWIPE_DEADZONE_PX && absX > absY * CHAPTER_SWIPE_AXIS_RATIO) {
+        if ((g.baseOffset === 0 && dx < 0) || (g.baseOffset < 0 && dx !== 0)) {
+          g.axis = 'horizontal';
+          suppressClickRef.current = true;
+          notifySwipeOpened(swipeKey);
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore pointer capture errors
+          }
+        } else {
+          g.axis = 'vertical';
+          return;
+        }
+      } else {
+        return;
+      }
+    }
+
+    const now = performance.now();
+    const dt = Math.max(1, now - g.lastTime);
+    g.velocityX = ((e.clientX - g.lastX) / dt) * 1000;
+    g.lastX = e.clientX;
+    g.lastTime = now;
+
+    const effectiveDx = g.baseOffset === 0 ? dx + CHAPTER_SWIPE_DEADZONE_PX : dx;
+    let next = g.baseOffset + effectiveDx;
+    if (next > 0) next = 0;
+    if (next < -CHAPTER_SWIPE_WIDTH) {
+      const extra = -CHAPTER_SWIPE_WIDTH - next;
+      next = -CHAPTER_SWIPE_WIDTH - Math.min(20, Math.pow(extra, 0.72));
+    }
+
+    g.currentOffset = next;
+    applyTransform(next, true);
+  };
+
+  const finishSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!g.active || g.pointerId !== e.pointerId) return;
+    g.active = false;
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+
+    if (g.axis !== 'horizontal') {
+      g.axis = 'idle';
+      return;
+    }
+
+    g.axis = 'idle';
+    const shouldOpen =
+      g.currentOffset <= -CHAPTER_SWIPE_WIDTH * 0.46 ||
+      (g.velocityX < -420 && g.currentOffset < -18);
+
+    if (shouldOpen) {
+      if (!swipeOpenRef.current) triggerHaptic('tick');
+      setSwipeOpen(true);
+      applyTransform(-CHAPTER_SWIPE_WIDTH, false);
+      notifySwipeOpened(swipeKey);
+    } else {
+      if (swipeOpenRef.current) triggerHaptic('tick');
+      setSwipeOpen(false);
+      applyTransform(0, false);
+    }
+
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 120);
+  };
+
+  const headerInner = (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+        <span className="chapter-order-chip tnum">{toBengaliDigits(chapter.order)}</span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span className="type-caption" style={{ color: 'var(--md-primary)', fontWeight: 700 }}>
+              {chapter.ordinalBn}
+            </span>
+            {chapter.isCustom ? <span className="chapter-custom-badge">কাস্টম</span> : null}
+          </div>
+          <div className="type-title-md">{chapter.titleBn}</div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        <span className="tonal-pill tnum" style={{ padding: '4px 10px' }}>
+          {toBengaliDigits(visibleItemCount)}টি
+        </span>
+        <button
+          type="button"
+          className="icon-btn tonal"
+          style={{ width: 38, height: 38 }}
+          title={`${chapter.ordinalBn}-এ পিডিএফ যোগ করুন`}
+          aria-label={`${chapter.ordinalBn}-এ পিডিএফ যোগ করুন`}
+          onClick={(e) => {
+            e.stopPropagation();
+            triggerHaptic('confirm');
+            onUploadToChapter(subjectId, chapter.id);
+          }}
+        >
+          <IconPlus size={17} />
+        </button>
+        {showChevron ? (
+          <span
+            style={{
+              display: 'inline-flex',
+              transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform var(--md-dur-fast-spatial) var(--md-spring-fast-spatial)'
+            }}
+          >
+            <IconChevronDown size={19} />
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+
+  // Built-in default chapters (or when Settings toggle is OFF) have zero swipe/delete capability
+  if (!canSwipeDelete) {
+    return (
+      <div
+        className={`chapter-header-btn ${isExpanded ? 'expanded' : ''} ${
+          visibleItemCount > 0 ? 'has-pdfs' : ''
+        }`}
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onClick={() => onToggleCollapse(chapter.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggleCollapse(chapter.id);
+          }
+        }}
+      >
+        {headerInner}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={shellRef}
+      className={`chapter-swipe-shell ${isExpanded ? 'expanded' : ''} ${
+        swipeOpen ? 'swipe-open' : ''
+      }`}
+    >
+      <div className="pdf-swipe-action-bg" aria-hidden={!swipeOpen}>
+        <button
+          type="button"
+          className="pdf-swipe-delete-btn"
+          tabIndex={swipeOpen ? 0 : -1}
+          aria-label={`${chapter.titleBn} অধ্যায় মুছুন`}
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.stopPropagation();
+            deleteTapRef.current.active = true;
+            deleteTapRef.current.pointerId = e.pointerId;
+            deleteTapRef.current.startX = e.clientX;
+            deleteTapRef.current.startY = e.clientY;
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            const tap = deleteTapRef.current;
+            if (!tap.active || tap.pointerId !== e.pointerId) return;
+            tap.active = false;
+            const moved = Math.hypot(e.clientX - tap.startX, e.clientY - tap.startY);
+            if (moved <= CHAPTER_DELETE_TAP_SLOP_PX) {
+              fireDeleteChapter(true);
+            }
+          }}
+          onPointerCancel={() => {
+            deleteTapRef.current.active = false;
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            fireDeleteChapter(false);
+          }}
+        >
+          <IconTrash size={19} />
+          <span>মুছুন</span>
+        </button>
+      </div>
+
+      <div
+        ref={fgRef}
+        className={`chapter-header-btn chapter-swipe-foreground ${isExpanded ? 'expanded' : ''} ${
+          visibleItemCount > 0 ? 'has-pdfs' : ''
+        }`}
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishSwipe}
+        onPointerCancel={finishSwipe}
+        onClick={() => {
+          if (suppressClickRef.current) return;
+          if (swipeOpenRef.current) {
+            triggerHaptic('tick');
+            closeSwipe();
+            return;
+          }
+          onToggleCollapse(chapter.id);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onToggleCollapse(chapter.id);
+          }
+        }}
+      >
+        {headerInner}
+      </div>
+    </div>
+  );
+});
 
 interface LiveDragState {
   chapterId: string;
@@ -49,6 +470,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
   onOpenAttachedLink,
   onToggleStar,
   onRequestDelete,
+  onRequestDeleteChapter,
   onReorderChapterPdfs,
   onAddCustomChapter
 }) => {
@@ -74,15 +496,17 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
     setOptimisticOrders({});
   }, [docs]);
 
-  // Single-pass tag counts and chapter coverage set
-  const { tagCounts, coveredChapterIds } = useMemo(() => {
+  // Single-pass tag counts, total per-chapter PDF counts, and chapter coverage set
+  const { tagCounts, coveredChapterIds, totalCountByChapter } = useMemo(() => {
     const counts: Partial<Record<PdfTag, number>> = {};
     const covered = new Set<string>();
+    const perChap: Record<string, number> = {};
     for (const d of docs) {
       counts[d.tag] = (counts[d.tag] || 0) + 1;
       covered.add(d.chapterId);
+      perChap[d.chapterId] = (perChap[d.chapterId] || 0) + 1;
     }
-    return { tagCounts: counts, coveredChapterIds: covered };
+    return { tagCounts: counts, coveredChapterIds: covered, totalCountByChapter: perChap };
   }, [docs]);
 
   const docsByChapter = useMemo(() => {
@@ -403,62 +827,18 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
 
           return (
             <section key={chapter.id} className="chapter-section">
-              <div
-                className={`chapter-header-btn ${isExpanded ? 'expanded' : ''} ${
-                  items.length > 0 ? 'has-pdfs' : ''
-                }`}
-                role="button"
-                tabIndex={0}
-                aria-expanded={isExpanded}
-                onClick={() => toggleCollapse(chapter.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    toggleCollapse(chapter.id);
-                  }
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                  <span className="chapter-order-chip tnum">{toBengaliDigits(chapter.order)}</span>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="type-caption" style={{ color: 'var(--md-primary)', fontWeight: 700 }}>
-                      {chapter.ordinalBn}
-                    </div>
-                    <div className="type-title-md">{chapter.titleBn}</div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                  <span className="tonal-pill tnum" style={{ padding: '4px 10px' }}>
-                    {toBengaliDigits(items.length)}টি
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-btn tonal"
-                    style={{ width: 38, height: 38 }}
-                    title={`${chapter.ordinalBn}-এ পিডিএফ যোগ করুন`}
-                    aria-label={`${chapter.ordinalBn}-এ পিডিএফ যোগ করুন`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      triggerHaptic('confirm');
-                      onUploadToChapter(subject.id, chapter.id);
-                    }}
-                  >
-                    <IconPlus size={17} />
-                  </button>
-                  {prefs.showChapterChevron ? (
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                        transition: 'transform var(--md-dur-fast-spatial) var(--md-spring-fast-spatial)'
-                      }}
-                    >
-                      <IconChevronDown size={19} />
-                    </span>
-                  ) : null}
-                </div>
-              </div>
+              <ChapterHeaderRow
+                subjectId={subject.id}
+                chapter={chapter}
+                visibleItemCount={items.length}
+                totalItemCount={totalCountByChapter[chapter.id] || 0}
+                isExpanded={isExpanded}
+                showChevron={prefs.showChapterChevron}
+                canSwipeDelete={Boolean(chapter.isCustom && prefs.enableCustomChapterDelete)}
+                onToggleCollapse={toggleCollapse}
+                onUploadToChapter={onUploadToChapter}
+                onRequestDeleteChapter={onRequestDeleteChapter}
+              />
 
               <div
                 className={`chapter-collapse-grid ${isExpanded ? 'expanded' : ''}`}

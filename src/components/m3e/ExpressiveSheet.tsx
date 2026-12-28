@@ -44,6 +44,7 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const cancelSpringRef = useRef<(() => void) | null>(null);
+  const openedAtRef = useRef<number>(0);
   const dragRef = useRef<{
     active: boolean;
     pointerId: number;
@@ -64,6 +65,7 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
 
   useEffect(() => {
     if (open) {
+      openedAtRef.current = performance.now();
       setRendered(true);
       setClosing(false);
     } else if (rendered) {
@@ -225,7 +227,12 @@ export const ExpressiveSheet: React.FC<ExpressiveSheetProps> = ({
       aria-modal="true"
       aria-label={title}
       onClick={(e) => {
-        if (dismissible && !closing && e.target === e.currentTarget) {
+        if (
+          dismissible &&
+          !closing &&
+          e.target === e.currentTarget &&
+          performance.now() - openedAtRef.current >= 240
+        ) {
           triggerHaptic('tick');
           onClose();
         }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oddhay-hsc-pdf-v1.1.0';
+const CACHE_NAME = 'oddhay-hsc-pdf-v1.8.5';
 const APP_SHELL = [
   './',
   './index.html',

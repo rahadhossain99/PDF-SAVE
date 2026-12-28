@@ -23,6 +23,7 @@ const DEFAULT_PREFS: UserPreferences = {
   showEmptyChapters: true,
   showChapterChevron: false,
   showFloatingAddButton: false,
+  enableCustomChapterDelete: false,
   defaultOpenMode: 'sheet'
 };
 

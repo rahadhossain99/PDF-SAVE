@@ -12,6 +12,7 @@ import { getSubjectById, HSC_SUBJECTS } from './data/subjects';
 import {
   clearAllVaultData,
   countBySubject,
+  deleteCustomChapter,
   deletePdfDocument,
   getAllCustomChapters,
   getAllPdfMetadata,
@@ -109,6 +110,13 @@ export const App: React.FC = () => {
   const [activePdfModal, setActivePdfModal] = useState<PdfDocumentMeta | null>(null);
   const [inAppViewerDoc, setInAppViewerDoc] = useState<PdfDocumentMeta | null>(null);
   const [pendingDeleteDoc, setPendingDeleteDoc] = useState<PdfDocumentMeta | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState(false);
+  const [pendingDeleteChapter, setPendingDeleteChapter] = useState<{
+    subjectId: SubjectId;
+    chapter: ChapterDefinition;
+    pdfCount: number;
+  } | null>(null);
+  const [deletingChapter, setDeletingChapter] = useState(false);
 
   const [canInstallPwa, setCanInstallPwa] = useState(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
@@ -480,6 +488,9 @@ export const App: React.FC = () => {
     [notify]
   );
 
+  const customChaptersRef = useRef(customChapters);
+  customChaptersRef.current = customChapters;
+
   const handleAddCustomChapter = useCallback(
     async (subjectId: SubjectId, titleBn: string) => {
       const currentList = chaptersBySubjectRef.current[subjectId] || [];
@@ -500,6 +511,78 @@ export const App: React.FC = () => {
     [notify]
   );
 
+  const handleDeleteCustomChapter = useCallback(
+    async (subjectId: SubjectId, chapterId: string) => {
+      // Strict guard: only user-created custom chapters may ever be deleted
+      const target = customChaptersRef.current.find(
+        (c) => c.id === chapterId && c.subjectId === subjectId
+      );
+      if (!target) return;
+
+      const chapterDocs = docsRef.current.filter(
+        (d) => d.subjectId === subjectId && d.chapterId === chapterId
+      );
+      const deletedDocIds = new Set(chapterDocs.map((d) => d.id));
+
+      for (const doc of chapterDocs) {
+        await deletePdfDocument(doc.id);
+      }
+      await deleteCustomChapter(chapterId);
+
+      // Re-index remaining custom chapters for this subject so serial numbers stay gapless
+      const builtInCount = getSubjectById(subjectId).chapters.length;
+      const remainingForSubject = customChaptersRef.current
+        .filter((c) => c.subjectId === subjectId && c.id !== chapterId)
+        .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+
+      const reindexedMap = new Map<string, CustomChapterRecord>();
+      for (let i = 0; i < remainingForSubject.length; i++) {
+        const nextOrder = builtInCount + i + 1;
+        const curr = remainingForSubject[i];
+        const nextOrdinal = formatBengaliOrdinalChapter(nextOrder);
+        if (curr.order !== nextOrder || curr.ordinalBn !== nextOrdinal) {
+          const updated: CustomChapterRecord = {
+            ...curr,
+            order: nextOrder,
+            ordinalBn: nextOrdinal
+          };
+          await saveCustomChapter(updated);
+          reindexedMap.set(updated.id, updated);
+        }
+      }
+
+      if (deletedDocIds.size > 0) {
+        setDocs((prev) => prev.filter((d) => !deletedDocIds.has(d.id)));
+        setActivePdfModal((curr) => (curr && deletedDocIds.has(curr.id) ? null : curr));
+        setInAppViewerDoc((curr) => (curr && deletedDocIds.has(curr.id) ? null : curr));
+      }
+
+      setCustomChapters((prev) =>
+        prev
+          .filter((c) => c.id !== chapterId)
+          .map((c) => reindexedMap.get(c.id) || c)
+      );
+
+      triggerHaptic('confirm');
+      playMicroSound('pop');
+      notify(
+        deletedDocIds.size > 0
+          ? `"${target.titleBn}" অধ্যায় ও এর ${toBengaliDigits(deletedDocIds.size)}টি পিডিএফ মুছে ফেলা হয়েছে।`
+          : `"${target.titleBn}" কাস্টম অধ্যায় মুছে ফেলা হয়েছে।`,
+        'neutral'
+      );
+    },
+    [notify]
+  );
+
+  const handleRequestDeleteChapter = useCallback(
+    (subjectId: SubjectId, chapter: ChapterDefinition, pdfCount: number) => {
+      if (!chapter.isCustom) return;
+      setPendingDeleteChapter({ subjectId, chapter, pdfCount });
+    },
+    []
+  );
+
   const handleInstallPwa = useCallback(async () => {
     const res = await promptPwaInstall();
     if (res === 'accepted') {
@@ -518,7 +601,12 @@ export const App: React.FC = () => {
 
   const handleCloseUpload = useCallback(() => setUploadOpen(false), []);
   const handleCloseActionModal = useCallback(() => setActivePdfModal(null), []);
-  const handleCloseDeleteSheet = useCallback(() => setPendingDeleteDoc(null), []);
+  const handleCloseDeleteSheet = useCallback(() => {
+    if (!deletingDoc) setPendingDeleteDoc(null);
+  }, [deletingDoc]);
+  const handleCloseDeleteChapterSheet = useCallback(() => {
+    if (!deletingChapter) setPendingDeleteChapter(null);
+  }, [deletingChapter]);
   const handleCloseInAppViewer = useCallback(() => setInAppViewerDoc(null), []);
 
   // Persist tab & subject in sessionStorage
@@ -620,6 +708,7 @@ export const App: React.FC = () => {
 
   // Native Android predictive back-stack integration
   const canHandleBack =
+    Boolean(pendingDeleteChapter) ||
     Boolean(pendingDeleteDoc) ||
     Boolean(inAppViewerDoc) ||
     Boolean(activePdfModal) ||
@@ -633,9 +722,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     const w = window as unknown as { __oddhayHandleBack?: () => boolean };
     w.__oddhayHandleBack = () => {
+      if (pendingDeleteChapter) {
+        if (!deletingChapter) {
+          triggerHaptic('tick');
+          setPendingDeleteChapter(null);
+        }
+        return true;
+      }
       if (pendingDeleteDoc) {
-        triggerHaptic('tick');
-        setPendingDeleteDoc(null);
+        if (!deletingDoc) {
+          triggerHaptic('tick');
+          setPendingDeleteDoc(null);
+        }
         return true;
       }
       if (inAppViewerDoc) {
@@ -663,7 +761,16 @@ export const App: React.FC = () => {
     return () => {
       delete w.__oddhayHandleBack;
     };
-  }, [pendingDeleteDoc, inAppViewerDoc, activePdfModal, uploadOpen, activeTab]);
+  }, [
+    pendingDeleteChapter,
+    deletingChapter,
+    pendingDeleteDoc,
+    deletingDoc,
+    inAppViewerDoc,
+    activePdfModal,
+    uploadOpen,
+    activeTab
+  ]);
 
   const currentSubjectObj =
     selectedSubject !== 'overview' ? getSubjectById(selectedSubject) : null;
@@ -833,6 +940,7 @@ export const App: React.FC = () => {
                   onOpenAttachedLink={handleOpenDriveLink}
                   onToggleStar={handleToggleStar}
                   onRequestDelete={setPendingDeleteDoc}
+                  onRequestDeleteChapter={handleRequestDeleteChapter}
                   onReorderChapterPdfs={handleReorderChapterPdfs}
                   onAddCustomChapter={handleAddCustomChapter}
                 />
@@ -942,6 +1050,7 @@ export const App: React.FC = () => {
           open={Boolean(pendingDeleteDoc)}
           title="পিডিএফ রিমুভ করবেন?"
           subtitle={pendingDeleteDoc.title}
+          dismissible={!deletingDoc}
           onClose={handleCloseDeleteSheet}
         >
           <p className="type-body" style={{ color: 'var(--md-on-surface-variant)' }}>
@@ -952,19 +1061,79 @@ export const App: React.FC = () => {
               variant="danger-tonal"
               fullWidth
               haptic="confirm"
+              disabled={deletingDoc}
               onClick={async () => {
+                if (deletingDoc) return;
                 const id = pendingDeleteDoc.id;
-                setPendingDeleteDoc(null);
-                await handleDeleteDoc(id);
+                setDeletingDoc(true);
+                try {
+                  await handleDeleteDoc(id);
+                  setPendingDeleteDoc(null);
+                } catch {
+                  triggerHaptic('reject');
+                  notify('পিডিএফ রিমুভ করতে সমস্যা হয়েছে।', 'error');
+                } finally {
+                  setDeletingDoc(false);
+                }
               }}
             >
               <IconTrash size={18} />
-              <span>হ্যাঁ, রিমুভ করুন</span>
+              <span>{deletingDoc ? 'রিমুভ হচ্ছে...' : 'হ্যাঁ, রিমুভ করুন'}</span>
             </SpringButton>
             <SpringButton
               variant="outlined"
               fullWidth
+              disabled={deletingDoc}
               onClick={handleCloseDeleteSheet}
+            >
+              বাতিল
+            </SpringButton>
+          </div>
+        </ExpressiveSheet>
+      ) : null}
+
+      {pendingDeleteChapter ? (
+        <ExpressiveSheet
+          open={Boolean(pendingDeleteChapter)}
+          title="কাস্টম অধ্যায় মুছে ফেলবেন?"
+          subtitle={`${pendingDeleteChapter.chapter.ordinalBn} · ${pendingDeleteChapter.chapter.titleBn}`}
+          dismissible={!deletingChapter}
+          onClose={handleCloseDeleteChapterSheet}
+        >
+          <p className="type-body" style={{ color: 'var(--md-on-surface-variant)' }}>
+            {pendingDeleteChapter.pdfCount > 0
+              ? `এই কাস্টম অধ্যায়টির ভেতরে ${toBengaliDigits(pendingDeleteChapter.pdfCount)}টি পিডিএফ সংরক্ষিত আছে। কনফার্ম করলে এই অধ্যায় এবং এর ভেতরের সব ${toBengaliDigits(pendingDeleteChapter.pdfCount)}টি পিডিএফ স্থায়ীভাবে মুছে যাবে।`
+              : 'কনফার্ম করলে এই কাস্টম অধ্যায়টি স্থায়ীভাবে মুছে যাবে।'}
+          </p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <SpringButton
+              variant="danger-tonal"
+              fullWidth
+              haptic="confirm"
+              disabled={deletingChapter}
+              onClick={async () => {
+                if (deletingChapter) return;
+                const { subjectId, chapter } = pendingDeleteChapter;
+                setDeletingChapter(true);
+                try {
+                  await handleDeleteCustomChapter(subjectId, chapter.id);
+                  setPendingDeleteChapter(null);
+                } catch {
+                  triggerHaptic('reject');
+                  notify('কাস্টম অধ্যায় মুছতে সমস্যা হয়েছে।', 'error');
+                } finally {
+                  setDeletingChapter(false);
+                }
+              }}
+            >
+              <IconTrash size={18} />
+              <span>{deletingChapter ? 'মুছে ফেলা হচ্ছে...' : 'হ্যাঁ, অধ্যায় মুছুন'}</span>
+            </SpringButton>
+            <SpringButton
+              variant="outlined"
+              fullWidth
+              disabled={deletingChapter}
+              onClick={handleCloseDeleteChapterSheet}
             >
               বাতিল
             </SpringButton>

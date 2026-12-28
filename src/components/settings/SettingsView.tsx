@@ -140,6 +140,11 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     triggerHaptic('toggle');
   };
 
+  const toggleCustomChapterDelete = () => {
+    updatePrefs({ enableCustomChapterDelete: !prefs.enableCustomChapterDelete });
+    triggerHaptic('toggle');
+  };
+
   const LATEST_APK_DIRECT_URL =
     'https://github.com/rahadhossain99/PDF-SAVE/releases/latest/download/Oddhay-HSC-PDF-latest.apk';
   const LATEST_RELEASE_PAGE_URL =
@@ -419,6 +424,34 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
               aria-checked={prefs.showFloatingAddButton}
               aria-label="ভাসমান 'পিডিএফ যোগ করুন' বাটন দেখান"
               className={`m3e-switch ${prefs.showFloatingAddButton ? 'on' : ''}`}
+            >
+              <span className="m3e-switch-thumb" />
+            </span>
+          </div>
+
+          <div
+            role="button"
+            tabIndex={0}
+            className="connected-item"
+            onClick={toggleCustomChapterDelete}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleCustomChapterDelete();
+              }
+            }}
+          >
+            <div style={{ flex: 1 }}>
+              <div className="type-title-md">কাস্টম অধ্যায় ডিলিট অপশন</div>
+              <div className="type-caption">
+                চালু থাকলে নিজের তৈরি কাস্টম অধ্যায় বামদিকে টেনে (সোয়াইপ) ডিলিট করা যাবে
+              </div>
+            </div>
+            <span
+              role="switch"
+              aria-checked={prefs.enableCustomChapterDelete}
+              aria-label="কাস্টম অধ্যায় ডিলিট অপশন"
+              className={`m3e-switch ${prefs.enableCustomChapterDelete ? 'on' : ''}`}
             >
               <span className="m3e-switch-thumb" />
             </span>

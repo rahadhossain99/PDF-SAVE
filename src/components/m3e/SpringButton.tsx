@@ -73,10 +73,12 @@ export const SpringButton: React.FC<SpringButtonProps> = ({
       onClick={handleClick}
       className={`m3e-btn ${variant} ${compact ? 'compact' : ''} ${fullWidth ? 'full' : ''} ${className}`}
     >
+      {children}
       {ripples.map((r) => (
         <span
           key={r.id}
           className="m3e-ripple-span"
+          aria-hidden="true"
           onAnimationEnd={() => setRipples((prev) => prev.filter((item) => item.id !== r.id))}
           style={{
             left: r.x,
@@ -86,7 +88,6 @@ export const SpringButton: React.FC<SpringButtonProps> = ({
           }}
         />
       ))}
-      {children}
     </button>
   );
 };

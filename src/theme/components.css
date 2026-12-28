@@ -445,9 +445,11 @@ html[data-theme-mode='dark'] .icon-btn.starred {
   border-radius: var(--md-shape-lg-inc);
 }
 
-button.connected-item:hover,
-.connected-item[role='button']:hover {
-  background: var(--md-surface-container-low);
+@media (hover: hover) and (pointer: fine) {
+  button.connected-item:hover,
+  .connected-item[role='button']:hover {
+    background: var(--md-surface-container-low);
+  }
 }
 
 button.connected-item:active,
@@ -490,8 +492,10 @@ button.connected-item:active,
     transform var(--md-dur-fast-spatial) var(--md-spring-fast-spatial);
 }
 
-.chapter-header-btn:hover {
-  background: var(--md-surface-container);
+@media (hover: hover) and (pointer: fine) {
+  .chapter-header-btn:hover {
+    background: var(--md-surface-container);
+  }
 }
 
 .chapter-header-btn:active:not(:has(.icon-btn:active)) {
@@ -1389,6 +1393,13 @@ button.connected-item:active,
   justify-content: flex-end;
   background: var(--md-error);
   z-index: 1;
+  pointer-events: none;
+}
+
+.pdf-swipe-shell.swipe-open .pdf-swipe-action-bg,
+.chapter-swipe-shell.swipe-open .pdf-swipe-action-bg {
+  z-index: 4;
+  pointer-events: auto;
 }
 
 .pdf-swipe-delete-btn {
@@ -1403,13 +1414,12 @@ button.connected-item:active,
   color: var(--md-on-error);
   font-size: 0.78rem;
   font-weight: 700;
-  transition: opacity 150ms var(--md-ease-effects), transform var(--md-dur-fast-spatial) var(--md-spring-fast-spatial);
+  touch-action: manipulation;
+  transition: filter 120ms var(--md-ease-effects), opacity 150ms var(--md-ease-effects);
 }
 
 .pdf-swipe-delete-btn:active {
-  transform: scale(0.94);
-  transition-duration: var(--md-dur-press);
-  transition-timing-function: var(--md-ease-press);
+  filter: brightness(0.88);
 }
 
 .pdf-swipe-foreground {
@@ -1419,10 +1429,58 @@ button.connected-item:active,
   content-visibility: visible !important;
   touch-action: pan-y;
   will-change: transform;
+  transition:
+    background-color 180ms var(--md-ease-effects),
+    transform 220ms var(--md-ease-decel),
+    border-radius 220ms var(--md-ease-spatial);
 }
 
-.pdf-swipe-foreground.swiping {
+.pdf-swipe-foreground.swiping,
+.chapter-swipe-foreground.swiping {
   transition: none !important;
+}
+
+/* ---------- Custom Chapter Swipe-Left to Delete ---------- */
+.chapter-swipe-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--md-shape-lg-inc);
+  background: var(--md-error);
+  width: 100%;
+  contain: layout style;
+  transition: border-radius 240ms var(--md-ease-spatial);
+}
+
+.chapter-swipe-shell.expanded {
+  border-bottom-left-radius: var(--md-shape-sm);
+  border-bottom-right-radius: var(--md-shape-sm);
+}
+
+.chapter-swipe-foreground {
+  position: relative;
+  z-index: 2;
+  border-radius: 0 !important;
+  touch-action: pan-y;
+  will-change: transform;
+  transition:
+    background-color 180ms var(--md-ease-effects),
+    transform 220ms var(--md-ease-decel);
+}
+
+.chapter-swipe-shell.swipe-open .chapter-swipe-foreground:active {
+  transform: translate3d(-96px, 0, 0);
+}
+
+.chapter-custom-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 /* ---------- Web-Only Android APK Download Banner ---------- */
