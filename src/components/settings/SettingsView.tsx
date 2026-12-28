@@ -140,8 +140,48 @@ export const SettingsView: React.FC<SettingsViewProps> = React.memo(({
     triggerHaptic('toggle');
   };
 
+  const LATEST_APK_DIRECT_URL =
+    'https://github.com/rahadhossain99/PDF-SAVE/releases/latest/download/Oddhay-HSC-PDF-latest.apk';
+  const LATEST_RELEASE_PAGE_URL =
+    'https://github.com/rahadhossain99/PDF-SAVE/releases/latest';
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {/* Web-Only Android APK Direct Download Card (automatically hidden inside Android APK) */}
+      {!inAndroidApk ? (
+        <section className="hero-surface" style={{ marginBottom: 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>
+              <h2 className="type-title-md">অ্যান্ড্রয়েড অ্যাপ (APK) ডাউনলোড করুন</h2>
+              <p className="type-caption" style={{ marginTop: 4 }}>
+                ফোনে সরাসরি নেটিভ অফলাইন PDF রিডার, দ্রুত স্ক্রল ও হ্যাপটিক অভিজ্ঞতা পেতে সর্বশেষ অধ্যায় APK ইনস্টল করুন।
+              </p>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <a
+                href={LATEST_APK_DIRECT_URL}
+                className="m3e-btn filled compact"
+                style={{ textDecoration: 'none' }}
+                onClick={() => triggerHaptic('confirm')}
+              >
+                <IconDownload size={16} />
+                <span>অ্যান্ড্রয়েড APK ডাউনলোড</span>
+              </a>
+              <a
+                href={LATEST_RELEASE_PAGE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="m3e-btn outlined compact"
+                style={{ textDecoration: 'none' }}
+                onClick={() => triggerHaptic('tick')}
+              >
+                <span>সর্বশেষ রিলিজ দেখুন</span>
+              </a>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* PWA Install Card (hidden inside Android APK) */}
       {!inAndroidApk ? (
         <section className="hero-surface" style={{ marginBottom: 0 }}>

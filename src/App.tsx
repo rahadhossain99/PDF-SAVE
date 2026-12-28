@@ -23,7 +23,6 @@ import {
   updatePdfSortOrders
 } from './db/indexedDb';
 import {
-  detectAttachedLinkKind,
   downloadPdfToDevice,
   openPdfInGoogleDriveOrExternalApp,
   openPdfInNativeAppReader,
@@ -36,6 +35,14 @@ import {
   subscribeInstallAvailability
 } from './services/pwaService';
 import { formatBengaliOrdinalChapter, toBengaliDigits } from './utils/bengali';
+import {
+  getSavedScrollPosition,
+  loadSessionSubject,
+  loadSessionTab,
+  saveScrollPosition,
+  saveSessionSubject,
+  saveSessionTab
+} from './utils/scrollPersistence';
 import { useTheme } from './theme/ThemeProvider';
 import { FloatingNavBar } from './components/m3e/FloatingNavBar';
 import { LoadingIndicator } from './components/m3e/LoadingIndicator';
@@ -45,6 +52,7 @@ import { SubjectRail } from './components/subjects/SubjectRail';
 import { SubjectOverviewGrid } from './components/subjects/SubjectOverviewGrid';
 import { ChapterAccordionList } from './components/chapters/ChapterAccordionList';
 import {
+  IconDownload,
   IconInstallApp,
   IconMoon,
   IconPdfFile,
@@ -54,6 +62,9 @@ import {
 } from './components/icons/Icons';
 import { triggerHaptic } from './physics/haptics';
 import { playMicroSound } from './physics/microAcoustics';
+
+const LATEST_APK_DIRECT_URL =
+  'https://github.com/rahadhossain99/PDF-SAVE/releases/latest/download/Oddhay-HSC-PDF-latest.apk';
 
 // Code-split non-initial tabs & modals to shrink startup JS parse/eval time
 const UploadPdfSheet = lazy(() =>
@@ -79,8 +90,10 @@ export const App: React.FC = () => {
   const { prefs, setColorMode } = useTheme();
 
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('library');
-  const [selectedSubject, setSelectedSubject] = useState<SubjectId | 'overview'>('bio-1');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => loadSessionTab('library'));
+  const [selectedSubject, setSelectedSubject] = useState<SubjectId | 'overview'>(() =>
+    loadSessionSubject<SubjectId | 'overview'>('bio-1')
+  );
 
   const [docs, setDocs] = useState<PdfDocumentMeta[]>([]);
   const [customChapters, setCustomChapters] = useState<CustomChapterRecord[]>([]);
@@ -99,6 +112,13 @@ export const App: React.FC = () => {
 
   const [canInstallPwa, setCanInstallPwa] = useState(false);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const [apkBannerDismissed, setApkBannerDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('oddhay_apk_banner_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const docsRef = useRef(docs);
@@ -313,8 +333,12 @@ export const App: React.FC = () => {
     setActivePdfModal((curr) => (curr?.id === updated.id ? updated : curr));
   }, []);
 
+  const currentViewKeyRef = useRef<string>(`${activeTab}:${activeTab === 'library' ? selectedSubject : ''}`);
+  currentViewKeyRef.current = `${activeTab}:${activeTab === 'library' ? selectedSubject : ''}`;
+
   const handleOpenInDriveOrExternal = useCallback(
     async (doc: PdfDocumentMeta, mode: 'drive-direct' | 'other-app' | 'drive-link' = 'drive-direct') => {
+      saveScrollPosition(currentViewKeyRef.current, window.scrollY || 0);
       await recordOpen(doc);
       const outcome = await openPdfInGoogleDriveOrExternalApp(doc, mode);
       notify(outcome.messageBn, outcome.ok ? 'success' : 'error');
@@ -325,19 +349,6 @@ export const App: React.FC = () => {
   const handleOpenInGoogleDriveDirect = useCallback(
     (doc: PdfDocumentMeta) => {
       void handleOpenInDriveOrExternal(doc, 'drive-direct');
-    },
-    [handleOpenInDriveOrExternal]
-  );
-
-  // Smart PDF card quick-action: opens YouTube or Web link directly if attached, otherwise opens PDF in Google Drive
-  const handleQuickOpenCardLink = useCallback(
-    (doc: PdfDocumentMeta) => {
-      const linkKind = detectAttachedLinkKind(doc.driveUrl);
-      if (linkKind === 'youtube' || linkKind === 'web') {
-        void handleOpenInDriveOrExternal(doc, 'drive-link');
-      } else {
-        void handleOpenInDriveOrExternal(doc, 'drive-direct');
-      }
     },
     [handleOpenInDriveOrExternal]
   );
@@ -358,6 +369,7 @@ export const App: React.FC = () => {
 
   const handleOpenInApp = useCallback(
     async (doc: PdfDocumentMeta) => {
+      saveScrollPosition(currentViewKeyRef.current, window.scrollY || 0);
       if (isRunningInAndroidApk()) {
         setActivePdfModal(null);
         await recordOpen(doc);
@@ -377,6 +389,7 @@ export const App: React.FC = () => {
 
   const handleOpenNewTab = useCallback(
     async (doc: PdfDocumentMeta) => {
+      saveScrollPosition(currentViewKeyRef.current, window.scrollY || 0);
       await recordOpen(doc);
       const ok = await openPdfInNewTab(doc);
       if (!ok) notify('পিডিএফ ফাইলটি ওপেন করা যায়নি।', 'error');
@@ -508,18 +521,100 @@ export const App: React.FC = () => {
   const handleCloseDeleteSheet = useCallback(() => setPendingDeleteDoc(null), []);
   const handleCloseInAppViewer = useCallback(() => setInAppViewerDoc(null), []);
 
-  // Scroll position restoration per tab/subject
-  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
-  const prevViewKeyRef = useRef<string>(`${activeTab}:${selectedSubject}`);
-  const currentViewKey = `${activeTab}:${activeTab === 'library' ? selectedSubject : ''}`;
+  // Persist tab & subject in sessionStorage
+  useEffect(() => {
+    saveSessionTab(activeTab);
+  }, [activeTab]);
 
+  useEffect(() => {
+    saveSessionSubject(selectedSubject);
+  }, [selectedSubject]);
+
+  // Bulletproof scroll position persistence & restoration across tabs and external app resumes
+  const prevViewKeyRef = useRef<string>(`${activeTab}:${activeTab === 'library' ? selectedSubject : ''}`);
+  const currentViewKey = `${activeTab}:${activeTab === 'library' ? selectedSubject : ''}`;
+  const hasRestoredInitialScrollRef = useRef(false);
+
+  const restoreScrollIfDropped = useCallback(() => {
+    const savedY = getSavedScrollPosition(currentViewKeyRef.current);
+    if (savedY <= 12) return;
+    const attemptRestore = () => {
+      const curr = window.scrollY || 0;
+      if (Math.abs(curr - savedY) > 24) {
+        window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+      }
+    };
+    requestAnimationFrame(() => {
+      attemptRestore();
+      window.setTimeout(attemptRestore, 65);
+    });
+  }, []);
+
+  // Continuously track scroll Y into sessionStorage (rAF-throttled)
+  useEffect(() => {
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const y = window.scrollY || 0;
+        // Avoid overwriting a deep scroll with 0 during a brief hidden/transition frame
+        if (document.visibilityState === 'visible') {
+          saveScrollPosition(currentViewKeyRef.current, y);
+        }
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  // Restore scroll when returning from Google Drive, YouTube, In-App PDF Reader, or another app
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        restoreScrollIfDropped();
+      }
+    };
+    const onFocusOrPageShow = () => {
+      restoreScrollIfDropped();
+    };
+    const w = window as unknown as { __oddhayOnNativeResume?: () => void };
+    w.__oddhayOnNativeResume = () => {
+      restoreScrollIfDropped();
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocusOrPageShow);
+    window.addEventListener('pageshow', onFocusOrPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocusOrPageShow);
+      window.removeEventListener('pageshow', onFocusOrPageShow);
+      delete w.__oddhayOnNativeResume;
+    };
+  }, [restoreScrollIfDropped]);
+
+  // Restore scroll once initial IndexedDB load finishes (if returning after WebView reload)
+  useEffect(() => {
+    if (!loading && !hasRestoredInitialScrollRef.current) {
+      hasRestoredInitialScrollRef.current = true;
+      restoreScrollIfDropped();
+    }
+  }, [loading, restoreScrollIfDropped]);
+
+  // Save/restore scroll when switching tabs or subjects
   useEffect(() => {
     const prevKey = prevViewKeyRef.current;
     if (prevKey !== currentViewKey) {
-      scrollPositionsRef.current.set(prevKey, window.scrollY || 0);
+      saveScrollPosition(prevKey, window.scrollY || 0);
       prevViewKeyRef.current = currentViewKey;
-      const savedY = scrollPositionsRef.current.get(currentViewKey) || 0;
-      window.scrollTo(0, savedY);
+      const savedY = getSavedScrollPosition(currentViewKey);
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+      });
     }
   }, [currentViewKey]);
 
@@ -581,7 +676,8 @@ export const App: React.FC = () => {
     [docs, selectedSubject]
   );
 
-  const showInstallUi = canInstallPwa && !isRunningStandalonePwa() && !isRunningInAndroidApk();
+  const inAndroidApk = isRunningInAndroidApk();
+  const showInstallUi = canInstallPwa && !isRunningStandalonePwa() && !inAndroidApk;
 
   return (
     <div className="app-shell">
@@ -606,6 +702,19 @@ export const App: React.FC = () => {
             </div>
 
             <div className="topbar-actions">
+              {!inAndroidApk ? (
+                <a
+                  href={LATEST_APK_DIRECT_URL}
+                  className="m3e-btn tonal compact"
+                  style={{ textDecoration: 'none' }}
+                  title="সর্বশেষ অ্যান্ড্রয়েড APK ডাউনলোড করুন"
+                  onClick={() => triggerHaptic('confirm')}
+                >
+                  <IconDownload size={16} />
+                  <span>APK</span>
+                </a>
+              ) : null}
+
               {showInstallUi ? (
                 <SpringButton variant="tonal" compact onClick={handleInstallPwa}>
                   <IconInstallApp size={16} />
@@ -637,6 +746,43 @@ export const App: React.FC = () => {
             />
           ) : null}
         </header>
+
+        {/* Web-Only Direct Android APK Download Banner (Hidden inside Android APK) */}
+        {!inAndroidApk && !apkBannerDismissed && activeTab === 'library' ? (
+          <div className="apk-web-banner">
+            <div style={{ minWidth: 0 }}>
+              <div className="type-title-md">অ্যান্ড্রয়েড অ্যাপ (APK) ডাউনলোড করুন</div>
+              <div className="type-caption" style={{ color: 'inherit', opacity: 0.86 }}>
+                নেটিভ অফলাইন PDF রিডার ও দ্রুত পারফরম্যান্সের জন্য সর্বশেষ ভার্সন ইনস্টল করুন
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
+              <a
+                href={LATEST_APK_DIRECT_URL}
+                className="m3e-btn filled compact"
+                style={{ textDecoration: 'none' }}
+                onClick={() => triggerHaptic('confirm')}
+              >
+                <IconDownload size={16} />
+                <span>ডাউনলোড</span>
+              </a>
+              <SpringButton
+                variant="outlined"
+                compact
+                onClick={() => {
+                  setApkBannerDismissed(true);
+                  try {
+                    sessionStorage.setItem('oddhay_apk_banner_dismissed', '1');
+                  } catch {
+                    // Ignore
+                  }
+                }}
+              >
+                পরে
+              </SpringButton>
+            </div>
+          </div>
+        ) : null}
 
         {showInstallUi && !installBannerDismissed ? (
           <div className="pwa-install-bar">
@@ -683,7 +829,8 @@ export const App: React.FC = () => {
                   docs={currentSubjectDocs}
                   onUploadToChapter={openUploadFor}
                   onSelectPdf={setActivePdfModal}
-                  onQuickOpenDrive={handleQuickOpenCardLink}
+                  onQuickOpenDrive={handleOpenInGoogleDriveDirect}
+                  onOpenAttachedLink={handleOpenDriveLink}
                   onToggleStar={handleToggleStar}
                   onRequestDelete={setPendingDeleteDoc}
                   onReorderChapterPdfs={handleReorderChapterPdfs}
@@ -703,7 +850,8 @@ export const App: React.FC = () => {
                     docs={docs}
                     chaptersBySubject={chaptersBySubject}
                     onSelectPdf={setActivePdfModal}
-                    onQuickOpenDrive={handleQuickOpenCardLink}
+                    onQuickOpenDrive={handleOpenInGoogleDriveDirect}
+                    onOpenAttachedLink={handleOpenDriveLink}
                     onToggleStar={handleToggleStar}
                     onRequestDelete={setPendingDeleteDoc}
                   />
@@ -712,7 +860,8 @@ export const App: React.FC = () => {
                     docs={docs}
                     chaptersBySubject={chaptersBySubject}
                     onSelectPdf={setActivePdfModal}
-                    onQuickOpenDrive={handleQuickOpenCardLink}
+                    onQuickOpenDrive={handleOpenInGoogleDriveDirect}
+                    onOpenAttachedLink={handleOpenDriveLink}
                     onToggleStar={handleToggleStar}
                     onRequestDelete={setPendingDeleteDoc}
                   />

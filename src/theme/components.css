@@ -1332,3 +1332,116 @@ button.connected-item:active,
 .connected-item.drag-row-settled {
   animation: oddhay-drop-settle 360ms var(--md-spring-fast-spatial) both;
 }
+
+/* ---------- Swipe-Left to Delete (Native Gmail/iOS Style with Scroll Lock) ---------- */
+.pdf-swipe-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--md-shape-xs);
+  background: var(--md-error);
+  width: 100%;
+  contain: layout style;
+}
+
+.connected-group > .pdf-swipe-shell:first-child {
+  border-top-left-radius: var(--md-shape-lg-inc);
+  border-top-right-radius: var(--md-shape-lg-inc);
+}
+
+.connected-group > .pdf-swipe-shell:last-child {
+  border-bottom-left-radius: var(--md-shape-lg-inc);
+  border-bottom-right-radius: var(--md-shape-lg-inc);
+}
+
+.connected-group > .pdf-swipe-shell:only-child {
+  border-radius: var(--md-shape-lg-inc);
+}
+
+.chapter-body .connected-group > .pdf-swipe-shell:first-child {
+  border-top-left-radius: var(--md-shape-sm);
+  border-top-right-radius: var(--md-shape-sm);
+}
+
+.pdf-swipe-shell.drag-row-active {
+  border-radius: var(--md-shape-xl) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
+  z-index: 20;
+  touch-action: none;
+}
+
+.pdf-swipe-shell.drag-row-active .pdf-swipe-foreground {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.pdf-swipe-shell.drag-row-settled {
+  animation: oddhay-drop-settle 360ms var(--md-spring-fast-spatial) both;
+}
+
+.pdf-swipe-action-bg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 96px;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  background: var(--md-error);
+  z-index: 1;
+}
+
+.pdf-swipe-delete-btn {
+  width: 96px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: var(--md-error);
+  color: var(--md-on-error);
+  font-size: 0.78rem;
+  font-weight: 700;
+  transition: opacity 150ms var(--md-ease-effects), transform var(--md-dur-fast-spatial) var(--md-spring-fast-spatial);
+}
+
+.pdf-swipe-delete-btn:active {
+  transform: scale(0.94);
+  transition-duration: var(--md-dur-press);
+  transition-timing-function: var(--md-ease-press);
+}
+
+.pdf-swipe-foreground {
+  position: relative;
+  z-index: 2;
+  border-radius: 0 !important;
+  content-visibility: visible !important;
+  touch-action: pan-y;
+  will-change: transform;
+}
+
+.pdf-swipe-foreground.swiping {
+  transition: none !important;
+}
+
+/* ---------- Web-Only Android APK Download Banner ---------- */
+.apk-web-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--md-shape-lg-inc);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border: 1px solid color-mix(in srgb, var(--md-primary) 22%, transparent);
+}
+
+@media (max-width: 520px) {
+  .apk-web-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

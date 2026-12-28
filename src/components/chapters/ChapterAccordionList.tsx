@@ -11,6 +11,7 @@ import { PdfListItem } from './PdfListItem';
 import { SpringButton } from '../m3e/SpringButton';
 import { WavyProgress } from '../m3e/WavyProgress';
 import { formatBengaliOrdinalChapter, toBengaliDigits } from '../../utils/bengali';
+import { loadCollapsedChapters, saveCollapsedChapters } from '../../utils/scrollPersistence';
 import { triggerHaptic } from '../../physics/haptics';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -21,6 +22,7 @@ interface ChapterAccordionListProps {
   onUploadToChapter: (subjectId: SubjectDefinition['id'], chapterId: string) => void;
   onSelectPdf: (doc: PdfDocumentMeta) => void;
   onQuickOpenDrive: (doc: PdfDocumentMeta) => void;
+  onOpenAttachedLink: (doc: PdfDocumentMeta) => void;
   onToggleStar: (doc: PdfDocumentMeta) => void;
   onRequestDelete: (doc: PdfDocumentMeta) => void;
   onReorderChapterPdfs: (chapterId: string, orderedIds: string[]) => Promise<void>;
@@ -44,6 +46,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
   onUploadToChapter,
   onSelectPdf,
   onQuickOpenDrive,
+  onOpenAttachedLink,
   onToggleStar,
   onRequestDelete,
   onReorderChapterPdfs,
@@ -53,7 +56,9 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
   const isDark = prefs.colorMode === 'dark';
 
   const [activeTag, setActiveTag] = useState<PdfTag | 'all'>('all');
-  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>(() =>
+    loadCollapsedChapters(subject.id)
+  );
   const [addingChapter, setAddingChapter] = useState(false);
   const [newChapterTitle, setNewChapterTitle] = useState('');
 
@@ -111,10 +116,17 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
     return count;
   }, [sortedChapters, coveredChapterIds]);
 
-  const toggleCollapse = useCallback((chapterId: string) => {
-    triggerHaptic('tick');
-    setCollapsedIds((prev) => ({ ...prev, [chapterId]: !prev[chapterId] }));
-  }, []);
+  const toggleCollapse = useCallback(
+    (chapterId: string) => {
+      triggerHaptic('tick');
+      setCollapsedIds((prev) => {
+        const next = { ...prev, [chapterId]: !prev[chapterId] };
+        saveCollapsedChapters(subject.id, next);
+        return next;
+      });
+    },
+    [subject.id]
+  );
 
   const finishDrag = useCallback(async () => {
     const current = dragRef.current;
@@ -469,6 +481,7 @@ export const ChapterAccordionList: React.FC<ChapterAccordionListProps> = React.m
                               onGripPointerDown={(e) => handleGripPointerDown(chapter.id, doc.id, e)}
                               onSelect={onSelectPdf}
                               onQuickOpenDrive={onQuickOpenDrive}
+                              onOpenAttachedLink={onOpenAttachedLink}
                               onToggleStar={onToggleStar}
                               onRequestDelete={onRequestDelete}
                             />

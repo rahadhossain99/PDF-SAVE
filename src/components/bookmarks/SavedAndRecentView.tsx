@@ -11,6 +11,7 @@ interface SavedAndRecentViewProps {
   chaptersBySubject: Record<SubjectId, ChapterDefinition[]>;
   onSelectPdf: (doc: PdfDocumentMeta) => void;
   onQuickOpenDrive: (doc: PdfDocumentMeta) => void;
+  onOpenAttachedLink: (doc: PdfDocumentMeta) => void;
   onToggleStar: (doc: PdfDocumentMeta) => void;
   onRequestDelete: (doc: PdfDocumentMeta) => void;
 }
@@ -23,6 +24,7 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = React.memo(
   chaptersBySubject,
   onSelectPdf,
   onQuickOpenDrive,
+  onOpenAttachedLink,
   onToggleStar,
   onRequestDelete
 }) => {
@@ -133,6 +135,7 @@ export const SavedAndRecentView: React.FC<SavedAndRecentViewProps> = React.memo(
                 subtitlePrefix={getContextLabel(doc)}
                 onSelect={onSelectPdf}
                 onQuickOpenDrive={onQuickOpenDrive}
+                onOpenAttachedLink={onOpenAttachedLink}
                 onToggleStar={onToggleStar}
                 onRequestDelete={onRequestDelete}
               />

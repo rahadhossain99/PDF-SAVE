@@ -13,6 +13,7 @@ interface GlobalSearchViewProps {
   chaptersBySubject: Record<SubjectId, ChapterDefinition[]>;
   onSelectPdf: (doc: PdfDocumentMeta) => void;
   onQuickOpenDrive: (doc: PdfDocumentMeta) => void;
+  onOpenAttachedLink: (doc: PdfDocumentMeta) => void;
   onToggleStar: (doc: PdfDocumentMeta) => void;
   onRequestDelete: (doc: PdfDocumentMeta) => void;
 }
@@ -24,6 +25,7 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = React.memo(({
   chaptersBySubject,
   onSelectPdf,
   onQuickOpenDrive,
+  onOpenAttachedLink,
   onToggleStar,
   onRequestDelete
 }) => {
@@ -283,6 +285,7 @@ export const GlobalSearchView: React.FC<GlobalSearchViewProps> = React.memo(({
                 subtitlePrefix={`${item.subjectNameBn} · ${item.chapterLabelBn}`}
                 onSelect={onSelectPdf}
                 onQuickOpenDrive={onQuickOpenDrive}
+                onOpenAttachedLink={onOpenAttachedLink}
                 onToggleStar={onToggleStar}
                 onRequestDelete={onRequestDelete}
               />

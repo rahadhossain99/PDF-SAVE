@@ -317,6 +317,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         webView?.onResume()
+        webView?.evaluateJavascript(
+            "typeof window.__oddhayOnNativeResume === 'function' && window.__oddhayOnNativeResume()",
+            null
+        )
     }
 
     override fun onPause() {
